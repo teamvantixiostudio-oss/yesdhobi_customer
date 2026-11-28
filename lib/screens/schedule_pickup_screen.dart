@@ -29,8 +29,8 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   // 0: Instant Doorstep Pickup (15-25 Mins), 1: Today Evening (5:00 PM - 7:00 PM)
   int _selectedTimingMode = 0;
 
-  // Payment mode is Pay Online (UPI / Card / Netbanking)
-  final int _selectedPaymentMethod = 0;
+  // 0: Pay Online (UPI / Card / Netbanking), 1: Pay on Delivery (COD)
+  int _selectedPaymentMethod = 0;
 
   final List<String> _quickInstructions = [
     '🔔 Ring doorbell',
@@ -109,31 +109,54 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      // 2. Resolve address
+      // 2. Prepare items payload (never place an order with an empty cart)
+      final itemsPayload = _cartManager.selectedItems.map((item) => {
+        'code': item.id,
+        'quantity': item.quantity,
+      }).toList();
+      if (itemsPayload.isEmpty) {
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Your cart is empty. Please add at least one item before placing an order.'),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return;
+      }
+
+      // 3. Resolve address (never fall back to a hardcoded Bangalore address)
       String addressId = _cartManager.selectedAddressId ?? '';
       if (addressId.isEmpty) {
         final addresses = await CustomerApiService.instance.getAddresses();
         if (addresses.isNotEmpty) {
           addressId = addresses[0]['id'].toString();
-        } else {
+        } else if (_cartManager.pickupAddress.trim().isNotEmpty) {
           final newAddr = await CustomerApiService.instance.createAddress(
             label: 'Home',
-            line1: _cartManager.pickupAddress.isNotEmpty
-                ? _cartManager.pickupAddress
-                : 'Flat 402, Green Glen Layout, Bellandur, Outer Ring Rd',
+            line1: _cartManager.pickupAddress.trim(),
             lat: _cartManager.pickupLat,
             lng: _cartManager.pickupLng,
             isDefault: true,
           );
           addressId = newAddr['id'].toString();
+        } else {
+          if (mounted) {
+            setState(() => _isSubmitting = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Please select a pickup address before placing your order.'),
+                backgroundColor: Colors.redAccent,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
         }
       }
-
-      // 3. Prepare items payload
-      final itemsPayload = _cartManager.selectedItems.map((item) => {
-        'code': item.id,
-        'quantity': item.quantity,
-      }).toList();
 
       final now = DateTime.now();
       final todayIso = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
@@ -145,7 +168,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
       // 4. Place live order via AWS backend (immediately triggers startRiderDispatch)
       final orderRes = await CustomerApiService.instance.placeOrder(
-        items: itemsPayload.isNotEmpty ? itemsPayload : [{'code': 'wi_1', 'quantity': 1}],
+        items: itemsPayload,
         addressId: addressId,
         pickupDate: todayIso,
         pickupSlot: slotLabel,
@@ -731,99 +754,19 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             ),
             const SizedBox(height: 12),
 
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.primary,
-                  width: 1.8,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              'Pay Online',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDCFCE7),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                'RECOMMENDED',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF16A34A),
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'UPI / Cards / Netbanking / Wallets',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: const Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.check,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                  ),
-                ],
-              ),
+            _buildPaymentModeCard(
+              index: 0,
+              icon: Icons.account_balance_wallet_rounded,
+              title: 'Pay Online',
+              subtitle: 'UPI / Cards / Netbanking / Wallets',
+              badge: 'RECOMMENDED',
+            ),
+            const SizedBox(height: 10),
+            _buildPaymentModeCard(
+              index: 1,
+              icon: Icons.payments_outlined,
+              title: 'Pay on Delivery',
+              subtitle: 'Pay via Cash or UPI at your doorstep',
             ),
 
             const SizedBox(height: 20),
@@ -1351,6 +1294,124 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   }
 
 
+
+  Widget _buildPaymentModeCard({
+    required int index,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    String? badge,
+  }) {
+    final bool isSelected = _selectedPaymentMethod == index;
+
+    return GestureDetector(
+      onTap: () => setState(() => _selectedPaymentMethod = index),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: isSelected ? AppColors.primary : const Color(0xFFE2E8F0),
+            width: isSelected ? 1.8 : 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: (isSelected ? AppColors.primary : Colors.black).withValues(alpha: 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.primary.withValues(alpha: 0.12)
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                color: isSelected ? AppColors.primary : const Color(0xFF64748B),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        title,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            badge,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF16A34A),
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.primary : Colors.transparent,
+                shape: BoxShape.circle,
+                border: isSelected
+                    ? null
+                    : Border.all(color: const Color(0xFFCBD5E1), width: 1.6),
+              ),
+              child: isSelected
+                  ? const Icon(
+                      Icons.check,
+                      color: Colors.white,
+                      size: 14,
+                    )
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildSummaryRow(
     String label,
