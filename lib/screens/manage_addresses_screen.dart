@@ -907,32 +907,6 @@ class _ManageAddressesScreenState extends State<ManageAddressesScreen> {
                                                 ),
                                               ),
                                             ],
-                                            if (hasCoordinates) ...[
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFEFF6FF),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  border: Border.all(color: const Color(0xFFBFDBFE)),
-                                                ),
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    const Icon(Icons.check_circle_rounded, size: 10, color: AppColors.primary),
-                                                    const SizedBox(width: 2),
-                                                    Text(
-                                                      'GPS PINNED',
-                                                      style: GoogleFonts.plusJakartaSans(
-                                                        fontSize: 9,
-                                                        fontWeight: FontWeight.w800,
-                                                        color: AppColors.primary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
                                           ],
                                         ),
                                       ),

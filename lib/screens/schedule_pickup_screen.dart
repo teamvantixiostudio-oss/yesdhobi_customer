@@ -29,8 +29,8 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   bool _payNowDismissedManually = false;
   String? _couponErrorText;
 
-  // 0: Instant Doorstep Pickup (15-25 Mins), 1: Today Evening (5:00 PM - 7:00 PM)
-  int _selectedTimingMode = 0;
+  // Instant Doorstep Pickup (10 Mins)
+  final int _selectedTimingMode = 0;
 
   // 0: Pay Online (UPI / Card / Netbanking), 1: Pay on Delivery (COD)
   int _selectedPaymentMethod = 0;
@@ -514,7 +514,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   ),
                   const SizedBox(height: 18),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
@@ -523,17 +523,26 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       children: [
                         Expanded(
                           flex: 10,
-                          child: _buildFeaturePill(Icons.flash_on_rounded, 'Instant Alert'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: _buildFeaturePill(Icons.flash_on_rounded, 'Instant Alert'),
+                          ),
                         ),
                         Container(width: 1, height: 18, color: Colors.white24),
                         Expanded(
-                          flex: 13,
-                          child: _buildFeaturePill(Icons.scale_outlined, 'Doorstep Weighing'),
+                          flex: 14,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: _buildFeaturePill(Icons.scale_outlined, 'Doorstep Weighing'),
+                          ),
                         ),
                         Container(width: 1, height: 18, color: Colors.white24),
                         Expanded(
                           flex: 10,
-                          child: _buildFeaturePill(Icons.security_rounded, '4-Digit OTP'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: _buildFeaturePill(Icons.security_rounded, '4-Digit OTP'),
+                          ),
                         ),
                       ],
                     ),
@@ -544,7 +553,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
             const SizedBox(height: 24),
 
-            // 2. Select Pickup Timing (Instant vs Today Evening)
+            // 2. Pickup Timing (Instant Pickup only)
             Text(
               'Pickup Timing',
               style: GoogleFonts.plusJakartaSans(
@@ -555,30 +564,99 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             ),
             const SizedBox(height: 12),
 
-            Row(
-              children: [
-                Expanded(
-                  child: _buildTimingCard(
-                    index: 0,
-                    icon: Icons.bolt_rounded,
-                    title: 'Instant Pickup',
-                    subtitle: '10 Mins arrival',
-                    badge: 'FASTEST',
-                    badgeColor: const Color(0xFF10B981),
-                  ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.primary,
+                  width: 1.8,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildTimingCard(
-                    index: 1,
-                    icon: Icons.schedule_rounded,
-                    title: 'Today Evening',
-                    subtitle: '5:00 PM – 7:00 PM',
-                    badge: 'AFTER WORK',
-                    badgeColor: const Color(0xFF3B82F6),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
                   ),
-                ),
-              ],
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.bolt_rounded,
+                      color: AppColors.primary,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Instant Pickup',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'FASTEST',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: const Color(0xFF10B981),
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '10 Mins arrival • Nearest rider assigned immediately',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 24),
@@ -1196,90 +1274,6 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       ),
     );
   }
-
-  Widget _buildTimingCard({
-    required int index,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String badge,
-    required Color badgeColor,
-  }) {
-    final isSelected = _selectedTimingMode == index;
-
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTimingMode = index),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : const Color(0xFFE2E8F0),
-            width: isSelected ? 1.8 : 1.2,
-          ),
-          boxShadow: [
-            if (isSelected)
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(
-                  icon,
-                  color: isSelected ? AppColors.primary : const Color(0xFF64748B),
-                  size: 22,
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    badge,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: badgeColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: isSelected ? AppColors.primary : AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11.5,
-                color: const Color(0xFF64748B),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
 
   Widget _buildPaymentModeCard({
     required int index,
