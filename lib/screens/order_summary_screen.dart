@@ -106,6 +106,12 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       );
 
       final rawId = orderRes['id']?.toString() ?? '';
+      if (_selectedPaymentMethod == 0 && rawId.isNotEmpty) {
+        await CustomerApiService.instance.confirmOnlinePayment(
+          orderId: rawId,
+          method: 'UPI',
+        );
+      }
       final rawNumber = orderRes['orderNumber']?.toString() ?? orderRes['displayId']?.toString() ?? '100001';
       final cleanNumber = rawNumber
           .replaceAll('#', '')
@@ -280,13 +286,20 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   const SizedBox(height: 8),
 
                   // Promo Discount
-                  if (_cartManager.couponApplied)
+                  if (_cartManager.couponApplied) ...[
                     _buildSummaryRow(
                       'Coupon Discount (${_cartManager.couponCode})',
                       '-₹${_cartManager.formattedDiscountAmount}',
                       amountColor: const Color(0xFF0D9488),
                       isHighlight: true,
                     ),
+                    const SizedBox(height: 8),
+                  ],
+                  _buildSummaryRow(
+                    'Taxes & Charges',
+                    '${CartManager.taxPercent.round()}% GST',
+                    amountColor: const Color(0xFF64748B),
+                  ),
 
                   const Divider(color: Color(0xFFF1F5F9), height: 24),
 
@@ -356,7 +369,30 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   ),
                   const SizedBox(width: 8),
                   GestureDetector(
-                    onTap: () => _cartManager.toggleCoupon(),
+                    onTap: () {
+                      if (_cartManager.couponApplied) {
+                        _cartManager.clearCoupon();
+                      } else if (_selectedPaymentMethod != 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('PAYNOW10 is valid only on Pay Online orders.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      } else if (_cartManager.subtotal < CartManager.payNowMinOrder) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Minimum order of ₹${CartManager.payNowMinOrder} required for PAYNOW10.'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      } else {
+                        _cartManager.applyCoupon(
+                          CartManager.payNowCouponCode,
+                          discountPercent: CartManager.payNowDiscountPercent,
+                        );
+                      }
+                    },
                     child: Text(
                       _cartManager.couponApplied ? 'REMOVE' : 'APPLY',
                       style: GoogleFonts.plusJakartaSans(
@@ -386,7 +422,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
             // Online Payment Option
             GestureDetector(
-              onTap: () => setState(() => _selectedPaymentMethod = 0),
+              onTap: () {
+                setState(() => _selectedPaymentMethod = 0);
+                _cartManager.syncPayNowCoupon(isPayOnline: true, allowAutoApply: true);
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
@@ -455,7 +494,10 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
             // Cash on Delivery Option
             GestureDetector(
-              onTap: () => setState(() => _selectedPaymentMethod = 1),
+              onTap: () {
+                setState(() => _selectedPaymentMethod = 1);
+                _cartManager.syncPayNowCoupon(isPayOnline: false, allowAutoApply: true);
+              },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(

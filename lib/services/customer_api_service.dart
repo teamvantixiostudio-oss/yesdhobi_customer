@@ -190,6 +190,27 @@ class CustomerApiService {
     return [];
   }
 
+  /// Live platform settings (minOrderForFreePickup, deliveryFee, etc.).
+  Future<Map<String, dynamic>> getCatalogConfig() async {
+    return await _client.get('/catalog/config');
+  }
+
+  /// Creates an online payment intent and confirms it on the backend
+  /// so prepaid UPI/CARD orders are settled smoothly.
+  Future<void> confirmOnlinePayment({
+    required String orderId,
+    String method = 'UPI',
+  }) async {
+    final intent = await _client.post('/payments/intent', {
+      'orderId': orderId,
+      'method': method,
+    });
+    final paymentId = intent['paymentId']?.toString();
+    if (paymentId != null && paymentId.isNotEmpty) {
+      await _client.post('/payments/$paymentId/confirm', {});
+    }
+  }
+
   /// Help-centre articles. Optionally filtered by the server-side search.
   Future<List<Map<String, dynamic>>> getFaqs({String? query}) async {
     final suffix = (query == null || query.trim().isEmpty)

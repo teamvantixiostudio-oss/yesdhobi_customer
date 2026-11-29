@@ -47,6 +47,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   late int _subtotal;
   late int _discount;
   late int _grandTotal;
+  double _deliveryFee = 0.0;
 
   @override
   void initState() {
@@ -135,6 +136,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       final pricing = (order['pricing'] is Map) ? (order['pricing'] as Map<String, dynamic>) : null;
       final subtotalRaw = pricing?['subtotal'] ?? order['subtotal'];
       final discountRaw = pricing?['discount'] ?? order['discount'];
+      final deliveryRaw = pricing?['deliveryFee'] ?? order['deliveryFee'];
       final totalRaw = pricing?['total'] ??
           order['amount'] ??
           order['finalAmount'] ??
@@ -152,11 +154,13 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       );
       final sub = (subtotalRaw as num?)?.toInt() ?? (computed > 0 ? computed : _subtotal);
       final disc = (discountRaw as num?)?.toInt() ?? _discount;
+      final deliv = (deliveryRaw as num?)?.toDouble() ?? _deliveryFee;
       final grand = (totalRaw as num?)?.toInt() ?? (sub > 0 ? (sub - disc) : _grandTotal);
 
       setState(() {
         if (order['status'] != null) _status = order['status'].toString().toUpperCase();
         if (order['rider']?['name'] != null) _riderName = order['rider']['name'].toString();
+        _deliveryFee = deliv;
         _items = freshItems;
         _subtotal = sub;
         _discount = disc;
@@ -363,14 +367,24 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   const SizedBox(height: 10),
                   _buildBillRow(
                     label: 'Delivery Partner Fee',
-                    value: 'FREE',
-                    valueColor: const Color(0xFF059669),
+                    value: _deliveryFee <= 0
+                        ? 'FREE'
+                        : '₹${CartManager.formatRupees(_deliveryFee)}',
+                    valueColor: _deliveryFee <= 0
+                        ? const Color(0xFF059669)
+                        : AppColors.textPrimary,
                   ),
                   const SizedBox(height: 10),
                   _buildBillRow(
                     label: 'Promo Discount',
                     value: '-₹$_discount',
                     valueColor: const Color(0xFF059669),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildBillRow(
+                    label: 'Taxes & Charges',
+                    value: '${CartManager.taxPercent.round()}% GST',
+                    valueColor: const Color(0xFF64748B),
                   ),
                   const SizedBox(height: 16),
                   Row(

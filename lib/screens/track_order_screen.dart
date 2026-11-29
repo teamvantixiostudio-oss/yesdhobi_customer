@@ -29,6 +29,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   Map<String, dynamic>? _rider;
   String? _pickupOtp;
   String? _deliveryOtp;
+  String? _deliveryOtpBlockedReason;
   String _statusCode = 'PENDING_PICKUP';
   Timer? _pollTimer;
 
@@ -106,6 +107,7 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
             _pickupOtp = res['otps']['pickup']?.toString();
             _deliveryOtp = res['otps']['delivery']?.toString();
           }
+          _deliveryOtpBlockedReason = res['deliveryOtpBlockedReason']?.toString();
         });
       }
     } catch (_) {
@@ -263,6 +265,49 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
                               : 'Share this code with your delivery rider at handoff';
 
                           if (activeOtp == null || activeOtp.isEmpty) {
+                            if (isDeliveryPhase &&
+                                _deliveryOtpBlockedReason != null &&
+                                _deliveryOtpBlockedReason!.isNotEmpty) {
+                              return Container(
+                                margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFFFBEB),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: const Color(0xFFFDE68A)),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.lock_outline_rounded, color: Color(0xFFD97706)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            otpTitle,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: const Color(0xFF92400E),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _deliveryOtpBlockedReason!,
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
                             return const SizedBox.shrink();
                           }
 

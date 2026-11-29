@@ -38,6 +38,16 @@ class CartManager extends ChangeNotifier {
     if (_catalogIsLive && !force) return;
     _catalogLoading = true;
     try {
+      try {
+        final cfg = await CustomerApiService.instance.getCatalogConfig();
+        final minFree = (cfg['minOrderForFreePickup'] as num?)?.toInt();
+        final fee = (cfg['deliveryFee'] as num?)?.toInt();
+        final gst = (cfg['taxPercent'] as num?)?.toDouble();
+        if (minFree != null && minFree > 0) freeDeliveryThreshold = minFree;
+        if (fee != null && fee >= 0) standardDeliveryFee = fee;
+        if (gst != null && gst >= 0) taxPercent = gst;
+      } catch (_) {}
+
       final rows = await CustomerApiService.instance.getCatalogItems();
       final mapped = <LaundryItem>[];
       for (final row in rows) {
@@ -1358,8 +1368,9 @@ class CartManager extends ChangeNotifier {
   int get subtotal =>
       _catalog.fold(0, (sum, item) => sum + (item.price * item.quantity));
 
-  static const int freeDeliveryThreshold = 299;
-  static const int standardDeliveryFee = 120;
+  static int freeDeliveryThreshold = 299;
+  static int standardDeliveryFee = 120;
+  static double taxPercent = 18.0;
   static const String payNowCouponCode = 'PAYNOW10';
   static const double payNowDiscountPercent = 7.5;
   static const int payNowMinOrder = 299;
@@ -1378,10 +1389,20 @@ class CartManager extends ChangeNotifier {
     return rounded > cap ? cap : rounded;
   }
 
+  double get exactTaxableAmount {
+    if (subtotal == 0) return 0;
+    final taxable = subtotal - exactDiscountAmount + deliveryFee;
+    return taxable < 0 ? 0 : ((taxable * 100).round() / 100.0);
+  }
+
+  double get exactTaxAmount {
+    if (exactTaxableAmount == 0 || taxPercent <= 0) return 0;
+    return ((exactTaxableAmount * (taxPercent / 100)) * 100).round() / 100.0;
+  }
+
   double get exactGrandTotal {
     if (subtotal == 0) return 0;
-    final total = subtotal - exactDiscountAmount + deliveryFee;
-    return total < 0 ? 0 : ((total * 100).round() / 100.0);
+    return ((exactTaxableAmount + exactTaxAmount) * 100).round() / 100.0;
   }
 
   static String formatRupees(double amount) {

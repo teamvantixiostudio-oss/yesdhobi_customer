@@ -189,6 +189,12 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       );
 
       final rawId = orderRes['id']?.toString() ?? '';
+      if (_selectedPaymentMethod == 0 && rawId.isNotEmpty) {
+        await CustomerApiService.instance.confirmOnlinePayment(
+          orderId: rawId,
+          method: 'UPI',
+        );
+      }
       final rawNumber = orderRes['orderNumber']?.toString() ?? orderRes['displayId']?.toString() ?? '100001';
       final cleanNumber = rawNumber
           .replaceAll('#', '')
@@ -1231,6 +1237,12 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       isHighlight: true,
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  _buildSummaryRow(
+                    'Taxes & Charges',
+                    '${CartManager.taxPercent.round()}% GST',
+                    amountColor: const Color(0xFF64748B),
+                  ),
                   const Divider(color: Color(0xFFF1F5F9), height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
