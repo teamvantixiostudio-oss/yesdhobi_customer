@@ -1476,9 +1476,9 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyCoupon(String code, {double discountPercent = payNowDiscountPercent}) {
+  void applyCoupon(String code, {num discountPercent = payNowDiscountPercent}) {
     _couponCode = code.trim().toUpperCase();
-    _couponDiscountPercent = discountPercent > 0 ? discountPercent : payNowDiscountPercent;
+    _couponDiscountPercent = discountPercent > 0 ? discountPercent.toDouble() : payNowDiscountPercent;
     _couponApplied = true;
     notifyListeners();
   }
