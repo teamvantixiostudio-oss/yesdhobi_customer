@@ -17,8 +17,8 @@ class CartManager extends ChangeNotifier {
   double? _pickupLng;
   String _pickupInstructions = '';
   bool _couponApplied = false;
-  String _couponCode = 'FIRSTORDER';
-  int _couponDiscountPercent = 20;
+  String _couponCode = 'PAYNOW10';
+  double _couponDiscountPercent = 7.5;
 
   List<LaundryItem> get catalog => _catalog;
 
@@ -111,7 +111,7 @@ class CartManager extends ChangeNotifier {
   String get pickupInstructions => _pickupInstructions;
   bool get couponApplied => _couponApplied;
   String get couponCode => _couponCode;
-  int get couponDiscountPercent => _couponDiscountPercent;
+  double get couponDiscountPercent => _couponDiscountPercent;
 
   void _initializeCatalog() {
     _catalog.clear();
@@ -1359,24 +1359,44 @@ class CartManager extends ChangeNotifier {
       _catalog.fold(0, (sum, item) => sum + (item.price * item.quantity));
 
   static const int freeDeliveryThreshold = 299;
-  static const int standardDeliveryFee = 60;
+  static const int standardDeliveryFee = 120;
+  static const String payNowCouponCode = 'PAYNOW10';
+  static const double payNowDiscountPercent = 7.5;
+  static const int payNowMinOrder = 299;
 
-  /// Orders >= ₹299 get FREE delivery. Orders < ₹299 incur ₹60 delivery fee.
+  /// Orders >= ₹299 get FREE delivery. Orders < ₹299 incur ₹120 delivery fee.
   int get deliveryFee {
     if (subtotal == 0 || subtotal >= freeDeliveryThreshold) return 0;
     return standardDeliveryFee;
   }
 
-  int get discountAmount {
+  double get exactDiscountAmount {
     if (!_couponApplied || subtotal == 0) return 0;
-    return (subtotal * (_couponDiscountPercent / 100)).round();
+    final raw = (subtotal * (_couponDiscountPercent / 100));
+    final rounded = (raw * 100).round() / 100.0;
+    final cap = (subtotal + deliveryFee).toDouble();
+    return rounded > cap ? cap : rounded;
   }
 
-  int get grandTotal {
+  double get exactGrandTotal {
     if (subtotal == 0) return 0;
-    final total = subtotal - discountAmount + deliveryFee;
-    return total < 0 ? 0 : total;
+    final total = subtotal - exactDiscountAmount + deliveryFee;
+    return total < 0 ? 0 : ((total * 100).round() / 100.0);
   }
+
+  static String formatRupees(double amount) {
+    if (amount == amount.roundToDouble()) {
+      return amount.round().toString();
+    }
+    return amount.toStringAsFixed(2);
+  }
+
+  String get formattedDiscountAmount => formatRupees(exactDiscountAmount);
+  String get formattedGrandTotal => formatRupees(exactGrandTotal);
+
+  int get discountAmount => exactDiscountAmount.round();
+
+  int get grandTotal => exactGrandTotal.round();
 
   void incrementItem(String id) {
     final index = _catalog.indexWhere((item) => item.id == id);
@@ -1435,11 +1455,39 @@ class CartManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyCoupon(String code, {int discountPercent = 20}) {
-    _couponCode = code.toUpperCase();
-    _couponDiscountPercent = discountPercent > 0 ? discountPercent : 20;
+  void applyCoupon(String code, {double discountPercent = payNowDiscountPercent}) {
+    _couponCode = code.trim().toUpperCase();
+    _couponDiscountPercent = discountPercent > 0 ? discountPercent : payNowDiscountPercent;
     _couponApplied = true;
     notifyListeners();
+  }
+
+  void clearCoupon() {
+    if (!_couponApplied) return;
+    _couponApplied = false;
+    notifyListeners();
+  }
+
+  /// Automatically applies PAYNOW10 on Pay Online orders >= ₹299, and removes it
+  /// if payment switches to Pay on Delivery or subtotal drops below ₹299.
+  void syncPayNowCoupon({required bool isPayOnline, bool allowAutoApply = true}) {
+    final eligible = isPayOnline && subtotal >= payNowMinOrder;
+    if (eligible) {
+      if (allowAutoApply && (!_couponApplied || _couponCode == payNowCouponCode)) {
+        final needsUpdate = !_couponApplied ||
+            _couponCode != payNowCouponCode ||
+            _couponDiscountPercent != payNowDiscountPercent;
+        if (needsUpdate) {
+          _couponCode = payNowCouponCode;
+          _couponDiscountPercent = payNowDiscountPercent;
+          _couponApplied = true;
+          notifyListeners();
+        }
+      }
+    } else if (_couponApplied && _couponCode == payNowCouponCode) {
+      _couponApplied = false;
+      notifyListeners();
+    }
   }
 
   void clearCart() {

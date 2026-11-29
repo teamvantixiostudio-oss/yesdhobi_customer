@@ -21,10 +21,13 @@ class SchedulePickupScreen extends StatefulWidget {
 class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   final CartManager _cartManager = CartManager.instance;
   final TextEditingController _instructionsController = TextEditingController();
+  final TextEditingController _couponController = TextEditingController();
 
   List<Map<String, dynamic>> _savedAddresses = [];
   bool _isLoadingAddresses = true;
   bool _isSubmitting = false;
+  bool _payNowDismissedManually = false;
+  String? _couponErrorText;
 
   // 0: Instant Doorstep Pickup (15-25 Mins), 1: Today Evening (5:00 PM - 7:00 PM)
   int _selectedTimingMode = 0;
@@ -42,6 +45,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   void initState() {
     super.initState();
     _instructionsController.text = _cartManager.pickupInstructions;
+    _cartManager.syncPayNowCoupon(isPayOnline: _selectedPaymentMethod == 0);
     _cartManager.addListener(_onCartChanged);
     _fetchAddresses();
   }
@@ -50,10 +54,15 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   void dispose() {
     _cartManager.removeListener(_onCartChanged);
     _instructionsController.dispose();
+    _couponController.dispose();
     super.dispose();
   }
 
   void _onCartChanged() {
+    _cartManager.syncPayNowCoupon(
+      isPayOnline: _selectedPaymentMethod == 0,
+      allowAutoApply: !_payNowDismissedManually,
+    );
     if (mounted) setState(() {});
   }
 
@@ -801,7 +810,12 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+
+            // 6b. Apply Coupon Box
+            _buildApplyCouponBox(),
+
+            const SizedBox(height: 20),
 
             // 7. Order & Bill Summary Card
             Container(
@@ -835,7 +849,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                     ],
                   ),
-                  // Free delivery progress banner (Orders ₹299+ get FREE delivery, else ₹60)
+                  // Free delivery progress banner (Orders ₹299+ get FREE delivery, else ₹120)
                   if (_cartManager.subtotal > 0 && _cartManager.subtotal < CartManager.freeDeliveryThreshold) ...[
                     const SizedBox(height: 12),
                     Container(
@@ -902,34 +916,6 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: const Color(0xFF047857),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  // Tagline when cart contains Wash & Fold or Wash & Iron items
-                  if (_cartManager.hasWashWeightItems) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFDBEAFE)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.scale_outlined, color: AppColors.primary, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '💡 Note: 7 pieces are approximately 1 kg',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF1E40AF),
                               ),
                             ),
                           ),
@@ -1161,8 +1147,8 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   if (_cartManager.couponApplied) ...[
                     const SizedBox(height: 8),
                     _buildSummaryRow(
-                      'Promo Discount (20%)',
-                      '-₹${_cartManager.discountAmount}',
+                      'Coupon Discount (${_cartManager.couponCode})',
+                      '-₹${_cartManager.formattedDiscountAmount}',
                       amountColor: const Color(0xFF0D9488),
                       isHighlight: true,
                     ),
@@ -1180,7 +1166,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ),
                       ),
                       Text(
-                        '₹${_cartManager.grandTotal}',
+                        '₹${_cartManager.formattedGrandTotal}',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 19,
                           fontWeight: FontWeight.w900,
@@ -1199,7 +1185,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             CustomButton(
               text: _isSubmitting
                   ? 'Requesting Nearest Rider...'
-                  : 'Confirm & Request Instant Pickup (₹${_cartManager.grandTotal})',
+                  : 'Confirm & Request Instant Pickup (₹${_cartManager.formattedGrandTotal})',
               isLoading: _isSubmitting,
               onPressed: _isSubmitting ? () {} : _onConfirmAndRequestPickup,
             ),
@@ -1305,7 +1291,19 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     final bool isSelected = _selectedPaymentMethod == index;
 
     return GestureDetector(
-      onTap: () => setState(() => _selectedPaymentMethod = index),
+      onTap: () {
+        setState(() {
+          _selectedPaymentMethod = index;
+          _couponErrorText = null;
+          if (index == 0) {
+            _payNowDismissedManually = false;
+          }
+        });
+        _cartManager.syncPayNowCoupon(
+          isPayOnline: index == 0,
+          allowAutoApply: true,
+        );
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1409,6 +1407,258 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _applyCouponCode(String rawCode) {
+    final code = rawCode.trim().toUpperCase();
+    if (code.isEmpty) {
+      setState(() => _couponErrorText = 'Please enter a coupon code.');
+      return;
+    }
+
+    if (code == CartManager.payNowCouponCode) {
+      if (_selectedPaymentMethod != 0) {
+        setState(() => _couponErrorText = 'PAYNOW10 is valid only on Pay Online orders.');
+        return;
+      }
+      if (_cartManager.subtotal < CartManager.payNowMinOrder) {
+        setState(() => _couponErrorText = 'Minimum order of ₹${CartManager.payNowMinOrder} required for PAYNOW10.');
+        return;
+      }
+      setState(() {
+        _payNowDismissedManually = false;
+        _couponErrorText = null;
+      });
+      _cartManager.applyCoupon(
+        CartManager.payNowCouponCode,
+        discountPercent: CartManager.payNowDiscountPercent,
+      );
+      _couponController.clear();
+      return;
+    }
+
+    setState(() => _couponErrorText = 'Invalid or unavailable coupon code.');
+  }
+
+  Widget _buildApplyCouponBox() {
+    final bool isPayOnline = _selectedPaymentMethod == 0;
+    final bool isEligible =
+        isPayOnline && _cartManager.subtotal >= CartManager.payNowMinOrder;
+    final bool isApplied = _cartManager.couponApplied;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isApplied ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.local_offer_outlined,
+                color: AppColors.primary,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Apply Coupon',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: BoxDecoration(
+              color: isApplied
+                  ? const Color(0xFFF0FDF4)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isApplied
+                    ? const Color(0xFFBBF7D0)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isApplied
+                      ? Icons.check_circle_rounded
+                      : Icons.confirmation_number_outlined,
+                  color: isApplied
+                      ? const Color(0xFF16A34A)
+                      : AppColors.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isApplied
+                            ? '${_cartManager.couponCode} Applied!'
+                            : CartManager.payNowCouponCode,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: isApplied
+                              ? const Color(0xFF15803D)
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Use this coupon to get up to 10% OFF',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isApplied
+                              ? const Color(0xFF166534)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (isApplied)
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _payNowDismissedManually = true;
+                        _couponErrorText = null;
+                      });
+                      _cartManager.clearCoupon();
+                    },
+                    child: Text(
+                      'REMOVE',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFFDC2626),
+                      ),
+                    ),
+                  )
+                else if (isEligible)
+                  GestureDetector(
+                    onTap: () => _applyCouponCode(CartManager.payNowCouponCode),
+                    child: Text(
+                      'APPLY',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    isPayOnline
+                        ? 'Add ₹${CartManager.payNowMinOrder - _cartManager.subtotal}+'
+                        : 'Pay Online',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF94A3B8),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!isApplied) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _couponController,
+                    textCapitalization: TextCapitalization.characters,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: 'Enter coupon code (e.g. PAYNOW10)',
+                      hintStyle: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        color: const Color(0xFF94A3B8),
+                      ),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: AppColors.primary),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: () => _applyCouponCode(_couponController.text),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: Text(
+                    'APPLY',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_couponErrorText != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _couponErrorText!,
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFFDC2626),
+                ),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

@@ -204,33 +204,6 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  if (_cartManager.hasWashWeightItems) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFDBEAFE)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.scale_outlined, color: AppColors.primary, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '💡 Note: 7 pieces are approximately 1 kg',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF1E40AF),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 16),
 
                   // Selected Items Breakdown
@@ -309,8 +282,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   // Promo Discount
                   if (_cartManager.couponApplied)
                     _buildSummaryRow(
-                      'Promo Discount (20%)',
-                      '-₹${_cartManager.discountAmount}',
+                      'Coupon Discount (${_cartManager.couponCode})',
+                      '-₹${_cartManager.formattedDiscountAmount}',
                       amountColor: const Color(0xFF0D9488),
                       isHighlight: true,
                     ),
@@ -330,7 +303,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                         ),
                       ),
                       Text(
-                        '₹${_cartManager.grandTotal}',
+                        '₹${_cartManager.formattedGrandTotal}',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
