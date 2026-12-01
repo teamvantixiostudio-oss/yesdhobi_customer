@@ -15,7 +15,7 @@ class ApiClient {
   /// content outright - so any web deployment has to pass an https URL here.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://yesdhobi-alb-648458477.ap-southeast-2.elb.amazonaws.com/api/v1',
+    defaultValue: 'https://api.yesdhobi.com/api/v1',
   );
 
   String? _accessToken;
