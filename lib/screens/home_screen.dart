@@ -208,7 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<Map<String, dynamic>> _serviceCards = [
     {
       'title': 'Wash & Fold',
-      'price': 'From ₹49',
+      'price': '₹100/kg',
       'category': ServiceCategory.washAndFold,
       'image': 'assets/images/service_wash_fold.jpg',
       'bg': const Color(0xFFEFF6FF),
@@ -218,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
     },
     {
       'title': 'Wash & Iron',
-      'price': 'From ₹69',
+      'price': '₹130/kg',
       'category': ServiceCategory.washAndIron,
       'image': 'assets/images/service_wash_iron.jpg',
       'bg': const Color(0xFFECFDF5),

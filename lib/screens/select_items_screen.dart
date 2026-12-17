@@ -19,17 +19,16 @@ class SelectItemsScreen extends StatefulWidget {
 }
 
 class _SelectItemsScreenState extends State<SelectItemsScreen> {
-  late ServiceCategory _selectedCategory;
+  late String _selectedServiceCode;
   String _selectedSubCategory = 'All';
   final CartManager _cartManager = CartManager.instance;
 
   @override
   void initState() {
     super.initState();
-    _selectedCategory = widget.initialCategory;
+    _selectedServiceCode = widget.initialCategory.defaultCode;
     _cartManager.addListener(_onCartChanged);
-    // safety net: the app may have been resumed straight onto this screen
-    _cartManager.loadCatalogFromServer();
+    _cartManager.loadCatalogFromServer(force: true);
   }
 
   @override
@@ -42,48 +41,73 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
     if (mounted) setState(() {});
   }
 
-  String _getCategoryAsset(ServiceCategory cat) {
-    switch (cat) {
-      case ServiceCategory.washAndFold:
+  String _getCategoryAsset(String code) {
+    switch (code) {
+      case 'wash_fold':
         return 'assets/images/service_wash_fold.jpg';
-      case ServiceCategory.washAndIron:
+      case 'wash_iron':
         return 'assets/images/service_wash_iron.jpg';
-      case ServiceCategory.steamIron:
+      case 'steam_iron':
+      case 'dry_iron':
         return 'assets/images/service_steam_iron.jpg';
-      case ServiceCategory.dryCleaning:
+      case 'dry_cleaning':
+      case 'wet_cleaning':
+      case 'stain_removal':
         return 'assets/images/service_dry_clean.png';
-      case ServiceCategory.shoeCleaning:
+      case 'shoe_cleaning':
         return 'assets/images/service_shoe_clean.png';
-      case ServiceCategory.household:
+      case 'households':
+      case 'household':
         return 'assets/images/service_household.png';
+      default:
+        return 'assets/images/service_wash_fold.jpg';
     }
   }
 
-  IconData _getCategoryIcon(ServiceCategory cat) {
-    switch (cat) {
-      case ServiceCategory.washAndFold:
+  IconData _getCategoryIcon(String code) {
+    switch (code) {
+      case 'wash_fold':
         return Icons.local_laundry_service_rounded;
-      case ServiceCategory.washAndIron:
+      case 'wash_iron':
         return Icons.iron_rounded;
-      case ServiceCategory.steamIron:
+      case 'steam_iron':
+      case 'dry_iron':
         return Icons.sanitizer_rounded;
-      case ServiceCategory.dryCleaning:
+      case 'dry_cleaning':
+      case 'wet_cleaning':
+      case 'stain_removal':
         return Icons.checkroom_rounded;
-      case ServiceCategory.shoeCleaning:
+      case 'shoe_cleaning':
         return Icons.cleaning_services_rounded;
-      case ServiceCategory.household:
+      case 'households':
+      case 'household':
         return Icons.home_rounded;
+      default:
+        return Icons.local_laundry_service_rounded;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final categoryItems = _cartManager.catalog
-        .where((item) => item.category == _selectedCategory)
-        .toList();
+    final services = _cartManager.liveServices;
+    final activeService = _cartManager.serviceByCode(_selectedServiceCode) ??
+        (services.isNotEmpty ? services.first : null);
+    final activeCode = activeService?.code ?? _selectedServiceCode;
+    final isKgCategory = _cartManager.isCategoryWeightBased(activeCode);
+    final categoryRate = _cartManager.rateForCategory(activeCode).round();
+    final selectedWeightKg = _cartManager.weightForCategory(activeCode);
+    final suggestedWeightKg = _cartManager.suggestedWeightForCategory(activeCode);
 
-    // Extract unique subcategories in order (e.g. ['Men', 'Women', 'Kids'])
-    final availableSubCategories = <String>[];
+    final categoryItems = _cartManager.catalog.where((item) {
+      if (item.serviceCode == activeCode) return true;
+      final mapped = serviceCategoryFromCode(activeCode);
+      return mapped != null && item.category == mapped && _cartManager.serviceByCode(item.serviceCode) == null;
+    }).toList();
+
+    // Extract unique subcategories in order
+    final availableSubCategories = <String>[
+      ...(activeService?.subCategories ?? const []),
+    ];
     for (final item in categoryItems) {
       if (item.subCategory != null &&
           item.subCategory!.isNotEmpty &&
@@ -97,7 +121,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
       return item.subCategory == _selectedSubCategory;
     }).toList();
 
-    final hasBasketItems = _cartManager.totalItemCount > 0;
+    final hasBasketItems = _cartManager.totalItemCount > 0 || _cartManager.subtotal > 0;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -135,22 +159,22 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
         children: [
           const SizedBox(height: 8),
 
-          // Horizontal Service Filter Tabs with Medium Service Icons
+          // Dynamic Horizontal Service Filter Tabs
           SizedBox(
             height: 48,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: ServiceCategory.values.length,
+              itemCount: services.length,
               itemBuilder: (context, index) {
-                final category = ServiceCategory.values[index];
-                final isSelected = category == _selectedCategory;
+                final srv = services[index];
+                final isSelected = srv.code == activeCode;
 
                 return GestureDetector(
                   onTap: () {
-                    if (_selectedCategory != category) {
+                    if (activeCode != srv.code) {
                       setState(() {
-                        _selectedCategory = category;
+                        _selectedServiceCode = srv.code;
                         _selectedSubCategory = 'All';
                       });
                     }
@@ -184,7 +208,6 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Medium Service Icon / Artwork
                         Container(
                           width: 30,
                           height: 30,
@@ -201,10 +224,10 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Image.asset(
-                            _getCategoryAsset(category),
+                            _getCategoryAsset(srv.code),
                             fit: BoxFit.cover,
                             errorBuilder: (ctx, err, stack) => Icon(
-                              _getCategoryIcon(category),
+                              _getCategoryIcon(srv.code),
                               size: 18,
                               color: isSelected
                                   ? AppColors.primary
@@ -214,7 +237,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          category.title,
+                          srv.name,
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 13,
                             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
@@ -231,7 +254,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
             ),
           ),
 
-          // Sub-category Filter Chips (e.g. Men, Women, Kids for Dry Cleaning)
+          // Sub-category Filter Chips
           if (availableSubCategories.isNotEmpty) ...[
             const SizedBox(height: 10),
             SizedBox(
@@ -260,7 +283,134 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
             ),
             const SizedBox(height: 6),
           ] else
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
+
+          // Per-KG Weight Selector & Estimated Price Banner for Wash & Fold / Wash & Iron
+          if (isKgCategory)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF4FF),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${activeService?.name ?? 'Weight Service'} • ₹$categoryRate/kg',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              suggestedWeightKg > 0
+                                  ? 'Suggested from items: ~${suggestedWeightKg.toStringAsFixed(2)} kg • Final weight checked at doorstep'
+                                  : 'Select clothes below or set your estimated weight (kg)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: const Color(0xFF334155),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'ESTIMATED',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                          Text(
+                            '₹${(selectedWeightKg * categoryRate).round()}',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Estimated Load Weight:',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            InkWell(
+                              onTap: () => _cartManager.setCategoryWeight(
+                                activeCode,
+                                (selectedWeightKg - 0.5).clamp(0.0, 200.0),
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                child: Icon(Icons.remove_rounded, size: 16, color: AppColors.primary),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Text(
+                                '${selectedWeightKg.toStringAsFixed(selectedWeightKg == selectedWeightKg.roundToDouble() ? 0 : 1)} kg',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => _cartManager.setCategoryWeight(
+                                activeCode,
+                                selectedWeightKg == 0 ? 1.0 : selectedWeightKg + 0.5,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                child: Icon(Icons.add_rounded, size: 16, color: AppColors.primary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
 
           // Items List
           Expanded(
@@ -275,7 +425,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
             ),
           ),
 
-          // Bottom Sticky Basket View (when items are added)
+          // Bottom Sticky Basket View (when items or KG weights are added)
           if (hasBasketItems) _buildStickyBasketBar(),
         ],
       ),
@@ -283,6 +433,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
   }
 
   Widget _buildItemCard(LaundryItem item) {
+    final bool isKg = item.isWeightBased;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -306,7 +457,7 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
           ),
           const SizedBox(width: 14),
 
-          // Item Name and Price
+          // Item Name and either Approx Weight Watermark (KG) or Unit Price (Piece)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,29 +470,65 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
-                RichText(
-                  text: TextSpan(
-                    text: item.subCategory != null
-                        ? '${item.category.title} (${item.subCategory}) • '
-                        : '${item.category.title} • ',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: const Color(0xFF64748B),
-                    ),
+                const SizedBox(height: 3),
+                if (isKg)
+                  Row(
                     children: [
-                      TextSpan(
-                        text: '₹${item.price}/${item.unit}',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                      Flexible(
+                        child: Text(
+                          item.subCategory != null
+                              ? '${item.serviceName} (${item.subCategory})'
+                              : item.serviceName,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w400,
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Text(
+                          item.approxWeightLabel,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF475569),
+                          ),
                         ),
                       ),
                     ],
+                  )
+                else
+                  RichText(
+                    text: TextSpan(
+                      text: item.subCategory != null
+                          ? '${item.serviceName} (${item.subCategory}) • '
+                          : '${item.serviceName} • ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: const Color(0xFF64748B),
+                      ),
+                      children: [
+                        TextSpan(
+                          text: '₹${item.price}/${item.unit}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -459,7 +646,9 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '${_cartManager.totalItemCount} ITEMS ADDED',
+                      _cartManager.hasWashWeightItems
+                          ? '${_cartManager.totalItemCount} ITEMS • ESTIMATED'
+                          : '${_cartManager.totalItemCount} ITEMS ADDED',
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,

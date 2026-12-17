@@ -9,6 +9,16 @@ class CartManager extends ChangeNotifier {
   }
 
   final List<LaundryItem> _catalog = [];
+  final List<DynamicServiceCategory> _liveServices = [
+    const DynamicServiceCategory(id: 1, code: 'wash_fold', name: 'Wash & Fold', rateUnit: 'KG', basePrice: 100, fromPrice: 100),
+    const DynamicServiceCategory(id: 2, code: 'wash_iron', name: 'Wash & Iron', rateUnit: 'KG', basePrice: 130, fromPrice: 130),
+    const DynamicServiceCategory(id: 3, code: 'steam_iron', name: 'Steam Iron', rateUnit: 'ITEM', basePrice: 15, fromPrice: 15),
+    const DynamicServiceCategory(id: 5, code: 'dry_cleaning', name: 'Dry Cleaning', rateUnit: 'ITEM', basePrice: 49, fromPrice: 49),
+    const DynamicServiceCategory(id: 6, code: 'shoe_cleaning', name: 'Shoe Cleaning', rateUnit: 'PAIR', basePrice: 249, fromPrice: 249),
+    const DynamicServiceCategory(id: 8, code: 'households', name: 'Household', rateUnit: 'ITEM', basePrice: 120, fromPrice: 120),
+  ];
+  final Map<String, double> _categoryWeights = {};
+  final Set<String> _manualWeightCategories = {};
   String _selectedDate = 'Today, 24';
   String _selectedSlot = '6-8 PM';
   String _pickupAddress = 'Flat 402, Green Glen Layout, Outer Ring...';
@@ -21,6 +31,14 @@ class CartManager extends ChangeNotifier {
   double _couponDiscountPercent = 7.5;
 
   List<LaundryItem> get catalog => _catalog;
+  List<DynamicServiceCategory> get liveServices => List.unmodifiable(_liveServices);
+
+  DynamicServiceCategory? serviceByCode(String code) {
+    for (final s in _liveServices) {
+      if (s.code == code) return s;
+    }
+    return null;
+  }
 
   /// True once the price list has come from the server rather than the
   /// built-in fallback.
@@ -28,11 +46,6 @@ class CartManager extends ChangeNotifier {
   bool _catalogIsLive = false;
   bool _catalogLoading = false;
 
-  /// Pull the live price list. The hardcoded catalogue below stays as the
-  /// offline fallback, so the app still works with no network - but whenever
-  /// the server answers, its prices win. Without this, a price changed in the
-  /// admin panel never reached the app and the customer was quoted one figure
-  /// while the server charged another.
   Future<void> loadCatalogFromServer({bool force = false}) async {
     if (_catalogLoading) return;
     if (_catalogIsLive && !force) return;
@@ -48,6 +61,41 @@ class CartManager extends ChangeNotifier {
         if (gst != null && gst >= 0) taxPercent = gst;
       } catch (_) {}
 
+      try {
+        final srvRows = await CustomerApiService.instance.getCatalogServices();
+        if (srvRows.isNotEmpty) {
+          final parsedServices = <DynamicServiceCategory>[];
+          for (final s in srvRows) {
+            final code = s['code']?.toString() ?? '';
+            final name = s['name']?.toString() ?? '';
+            if (code.isEmpty || name.isEmpty) continue;
+            final subsRaw = s['subCategories'];
+            final subs = <String>[];
+            if (subsRaw is List) {
+              for (final sc in subsRaw) {
+                if (sc is Map && sc['name'] != null) subs.add(sc['name'].toString());
+              }
+            }
+            parsedServices.add(DynamicServiceCategory(
+              id: (s['id'] as num?)?.toInt() ?? 0,
+              code: code,
+              name: name,
+              description: s['description']?.toString() ?? '',
+              rateUnit: (s['rateUnit']?.toString() ?? 'ITEM').toUpperCase(),
+              basePrice: (s['basePrice'] as num?)?.toDouble() ?? 0,
+              fromPrice: (s['fromPrice'] as num?)?.toDouble() ?? (s['basePrice'] as num?)?.toDouble() ?? 0,
+              subCategories: subs,
+              itemCount: (s['items'] is List) ? (s['items'] as List).length : 0,
+            ));
+          }
+          if (parsedServices.isNotEmpty) {
+            _liveServices
+              ..clear()
+              ..addAll(parsedServices);
+          }
+        }
+      } catch (_) {}
+
       final rows = await CustomerApiService.instance.getCatalogItems();
       final mapped = <LaundryItem>[];
       for (final row in rows) {
@@ -56,50 +104,53 @@ class CartManager extends ChangeNotifier {
         if (code == null || code.isEmpty || name == null || name.isEmpty) continue;
 
         final service = row['serviceCategory'];
-        final category = serviceCategoryFromCode(
-          service is Map ? service['code']?.toString() : null,
-        );
-        if (category == null) continue; // a service this build has no tab for
+        final svcCode = service is Map ? service['code']?.toString() ?? '' : '';
+        final svcName = service is Map ? service['name']?.toString() ?? '' : '';
+        final svcRateUnit = service is Map ? (service['rateUnit']?.toString() ?? 'ITEM').toUpperCase() : 'ITEM';
+        final category = serviceCategoryFromCode(svcCode) ?? ServiceCategory.washAndFold;
 
         String? subCategory = row['subCategory']?.toString();
         if (subCategory == null || subCategory.isEmpty) {
-          if (code.startsWith('dc_m_')) subCategory = 'Men';
-          else if (code.startsWith('dc_w_')) subCategory = 'Women';
-          else if (code.startsWith('dc_k_')) subCategory = 'Kids';
-          else if (code.startsWith('hh_h_')) subCategory = 'Home Items';
-          else if (code.startsWith('hh_s_')) subCategory = 'Sofa Cleaning';
-          else if (code.startsWith('hh_c_')) subCategory = 'Carpet Cleaning';
+          if (code.startsWith('dc_m_')) {
+            subCategory = 'Men';
+          } else if (code.startsWith('dc_w_')) {
+            subCategory = 'Women';
+          } else if (code.startsWith('dc_k_')) {
+            subCategory = 'Kids';
+          } else if (code.startsWith('hh_h_')) {
+            subCategory = 'Home Items';
+          } else if (code.startsWith('hh_s_')) {
+            subCategory = 'Sofa Cleaning';
+          } else if (code.startsWith('hh_c_')) {
+            subCategory = 'Carpet Cleaning';
+          }
         }
 
+        final isKg = svcRateUnit == 'KG';
         mapped.add(LaundryItem(
           id: code,
           name: name,
           category: category,
+          serviceCode: svcCode.isNotEmpty ? svcCode : category.defaultCode,
+          serviceName: svcName.isNotEmpty ? svcName : category.title,
+          rateUnit: svcRateUnit,
           subCategory: subCategory,
-          price: (row['price'] as num?)?.round() ?? 0,
+          price: isKg ? 0 : ((row['price'] as num?)?.round() ?? 0),
+          approxWeightGrams: (row['approxWeightGrams'] as num?)?.toInt(),
           unit: row['unit']?.toString() ?? 'pc',
           iconKey: row['iconKey']?.toString() ?? 'shirt',
-          // keep anything already in the basket
           quantity: _quantityFor(code),
         ));
       }
 
       if (mapped.isNotEmpty) {
-        if (mapped.length < _catalog.length) {
-          debugPrint(
-            'Live backend returned ${mapped.length} items while local has ${_catalog.length}. ' 
-            'Preserving updated local catalog until backend is deployed and seeded.',
-          );
-        } else {
-          _catalog
-            ..clear()
-            ..addAll(mapped);
-          _catalogIsLive = true;
-          notifyListeners();
-        }
+        _catalog
+          ..clear()
+          ..addAll(mapped);
+        _catalogIsLive = true;
+        notifyListeners();
       }
     } catch (e) {
-      // keep the fallback prices; the basket still works offline
       debugPrint('Could not load the live price list: $e');
     } finally {
       _catalogLoading = false;
@@ -126,113 +177,22 @@ class CartManager extends ChangeNotifier {
   void _initializeCatalog() {
     _catalog.clear();
     _catalog.addAll([
-      // Wash & Fold Items
-      LaundryItem(
-        id: 'wf_1',
-        name: 'Shirt',
-        category: ServiceCategory.washAndFold,
-        price: 40,
-        iconKey: 'shirt',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_2',
-        name: 'T-Shirt',
-        category: ServiceCategory.washAndFold,
-        price: 30,
-        iconKey: 'tshirt',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_3',
-        name: 'Jeans',
-        category: ServiceCategory.washAndFold,
-        price: 50,
-        iconKey: 'jeans',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_4',
-        name: 'Saree',
-        category: ServiceCategory.washAndFold,
-        price: 80,
-        iconKey: 'saree',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_5',
-        name: 'Bedsheet',
-        category: ServiceCategory.washAndFold,
-        price: 120,
-        iconKey: 'bedsheet',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_6',
-        name: 'Towel',
-        category: ServiceCategory.washAndFold,
-        price: 35,
-        iconKey: 'towel',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_7',
-        name: 'Kurta',
-        category: ServiceCategory.washAndFold,
-        price: 45,
-        iconKey: 'shirt',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wf_8',
-        name: 'Shorts / Pyjamas',
-        category: ServiceCategory.washAndFold,
-        price: 30,
-        iconKey: 'jeans',
-        quantity: 0,
-      ),
+      // Wash & Fold Items (Per-KG ₹100/kg, approx weight watermarks)
+      LaundryItem(id: 'wf_1', name: 'Shirt', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 250, iconKey: 'shirt', quantity: 0),
+      LaundryItem(id: 'wf_2', name: 'T-Shirt', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 200, iconKey: 'tshirt', quantity: 0),
+      LaundryItem(id: 'wf_3', name: 'Jeans', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 560, iconKey: 'jeans', quantity: 0),
+      LaundryItem(id: 'wf_4', name: 'Saree', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 500, iconKey: 'saree', quantity: 0),
+      LaundryItem(id: 'wf_5', name: 'Bedsheet', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 700, iconKey: 'bedsheet', quantity: 0),
+      LaundryItem(id: 'wf_6', name: 'Towel', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 400, iconKey: 'towel', quantity: 0),
+      LaundryItem(id: 'wf_7', name: 'Kurta', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 300, iconKey: 'shirt', quantity: 0),
+      LaundryItem(id: 'wf_8', name: 'Shorts / Pyjamas', category: ServiceCategory.washAndFold, rateUnit: 'KG', price: 0, approxWeightGrams: 250, iconKey: 'jeans', quantity: 0),
 
-      // Wash & Iron Items
-      LaundryItem(
-        id: 'wi_1',
-        name: 'Shirt',
-        category: ServiceCategory.washAndIron,
-        price: 40,
-        iconKey: 'shirt',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wi_2',
-        name: 'T-Shirt',
-        category: ServiceCategory.washAndIron,
-        price: 30,
-        iconKey: 'tshirt',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wi_3',
-        name: 'Formal Trousers',
-        category: ServiceCategory.washAndIron,
-        price: 50,
-        iconKey: 'jeans',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wi_4',
-        name: 'Silk / Cotton Saree',
-        category: ServiceCategory.washAndIron,
-        price: 110,
-        iconKey: 'saree',
-        quantity: 0,
-      ),
-      LaundryItem(
-        id: 'wi_5',
-        name: 'Double Bedsheet',
-        category: ServiceCategory.washAndIron,
-        price: 90,
-        iconKey: 'bedsheet',
-        quantity: 0,
-      ),
+      // Wash & Iron Items (Per-KG ₹130/kg, approx weight watermarks)
+      LaundryItem(id: 'wi_1', name: 'Shirt', category: ServiceCategory.washAndIron, rateUnit: 'KG', price: 0, approxWeightGrams: 250, iconKey: 'shirt', quantity: 0),
+      LaundryItem(id: 'wi_2', name: 'T-Shirt', category: ServiceCategory.washAndIron, rateUnit: 'KG', price: 0, approxWeightGrams: 200, iconKey: 'tshirt', quantity: 0),
+      LaundryItem(id: 'wi_3', name: 'Formal Trousers', category: ServiceCategory.washAndIron, rateUnit: 'KG', price: 0, approxWeightGrams: 450, iconKey: 'jeans', quantity: 0),
+      LaundryItem(id: 'wi_4', name: 'Silk / Cotton Saree', category: ServiceCategory.washAndIron, rateUnit: 'KG', price: 0, approxWeightGrams: 500, iconKey: 'saree', quantity: 0),
+      LaundryItem(id: 'wi_5', name: 'Double Bedsheet', category: ServiceCategory.washAndIron, rateUnit: 'KG', price: 0, approxWeightGrams: 950, iconKey: 'bedsheet', quantity: 0),
 
       // Steam Iron Items (Client List: 22 items)
       LaundryItem(
@@ -1357,16 +1317,95 @@ class CartManager extends ChangeNotifier {
   List<LaundryItem> get selectedItems =>
       _catalog.where((item) => item.quantity > 0).toList();
 
-  /// True if cart contains items belonging to Wash & Fold or Wash & Iron
-  bool get hasWashWeightItems => selectedItems.any((item) =>
-      item.category == ServiceCategory.washAndFold ||
-      item.category == ServiceCategory.washAndIron);
+  /// True if cart contains any per-KG category items or selected KG weight.
+  bool get hasWashWeightItems =>
+      selectedItems.any((item) => item.isWeightBased) || selectedCategoryWeights.isNotEmpty;
 
-  int get totalItemCount =>
-      _catalog.fold(0, (sum, item) => sum + item.quantity);
+  bool isCategoryWeightBased(String serviceCode) {
+    final srv = serviceByCode(serviceCode);
+    if (srv != null) return srv.isWeightBased;
+    return serviceCode == 'wash_fold' || serviceCode == 'wash_iron';
+  }
 
-  int get subtotal =>
-      _catalog.fold(0, (sum, item) => sum + (item.price * item.quantity));
+  double rateForCategory(String serviceCode) {
+    final srv = serviceByCode(serviceCode);
+    if (srv != null && srv.basePrice > 0) return srv.basePrice;
+    if (serviceCode == 'wash_fold') return 100;
+    if (serviceCode == 'wash_iron') return 130;
+    return 0;
+  }
+
+  double suggestedWeightForCategory(String serviceCode) {
+    final grams = _catalog
+        .where((it) => it.serviceCode == serviceCode && it.quantity > 0)
+        .fold<int>(0, (sum, it) => sum + ((it.approxWeightGrams ?? 350) * it.quantity));
+    return grams / 1000.0;
+  }
+
+  static double _roundHalfKg(double kg) {
+    if (kg <= 0) return 0;
+    final rounded = (kg * 2).round() / 2.0;
+    return rounded < 0.5 ? 0.5 : rounded;
+  }
+
+  double weightForCategory(String serviceCode) {
+    if (!isCategoryWeightBased(serviceCode)) return 0;
+    final explicit = _categoryWeights[serviceCode];
+    if (explicit != null && explicit > 0) return explicit;
+    return _roundHalfKg(suggestedWeightForCategory(serviceCode));
+  }
+
+  void setCategoryWeight(String serviceCode, double kg) {
+    final clamped = kg <= 0 ? 0.0 : (kg > 200 ? 200.0 : ((kg * 2).round() / 2.0));
+    if (clamped <= 0) {
+      _categoryWeights.remove(serviceCode);
+      _manualWeightCategories.remove(serviceCode);
+    } else {
+      _categoryWeights[serviceCode] = clamped;
+      _manualWeightCategories.add(serviceCode);
+    }
+    notifyListeners();
+  }
+
+  Map<String, double> get selectedCategoryWeights {
+    final codes = <String>{
+      ..._categoryWeights.keys,
+      ...selectedItems.where((i) => i.isWeightBased).map((i) => i.serviceCode),
+    };
+    final out = <String, double>{};
+    for (final code in codes) {
+      final w = weightForCategory(code);
+      if (w > 0) out[code] = w;
+    }
+    return out;
+  }
+
+  int subtotalForCategory(String serviceCode) {
+    if (isCategoryWeightBased(serviceCode)) {
+      final w = weightForCategory(serviceCode);
+      return (w * rateForCategory(serviceCode)).round();
+    }
+    return _catalog
+        .where((i) => i.serviceCode == serviceCode && i.quantity > 0)
+        .fold(0, (s, i) => s + (i.price * i.quantity));
+  }
+
+  int get totalItemCount {
+    final pieces = _catalog.fold(0, (sum, item) => sum + item.quantity);
+    if (pieces > 0) return pieces;
+    return selectedCategoryWeights.length;
+  }
+
+  int get subtotal {
+    final kgTotal = selectedCategoryWeights.entries.fold<int>(
+      0,
+      (sum, e) => sum + (e.value * rateForCategory(e.key)).round(),
+    );
+    final pieceTotal = _catalog
+        .where((item) => !item.isWeightBased && item.quantity > 0)
+        .fold(0, (sum, item) => sum + (item.price * item.quantity));
+    return kgTotal + pieceTotal;
+  }
 
   static int freeDeliveryThreshold = 299;
   static int standardDeliveryFee = 120;
@@ -1422,7 +1461,11 @@ class CartManager extends ChangeNotifier {
   void incrementItem(String id) {
     final index = _catalog.indexWhere((item) => item.id == id);
     if (index != -1) {
-      _catalog[index].quantity++;
+      final item = _catalog[index];
+      item.quantity++;
+      if (item.isWeightBased && !_manualWeightCategories.contains(item.serviceCode)) {
+        _categoryWeights[item.serviceCode] = _roundHalfKg(suggestedWeightForCategory(item.serviceCode));
+      }
       notifyListeners();
     }
   }
@@ -1430,7 +1473,16 @@ class CartManager extends ChangeNotifier {
   void decrementItem(String id) {
     final index = _catalog.indexWhere((item) => item.id == id);
     if (index != -1 && _catalog[index].quantity > 0) {
-      _catalog[index].quantity--;
+      final item = _catalog[index];
+      item.quantity--;
+      if (item.isWeightBased && !_manualWeightCategories.contains(item.serviceCode)) {
+        final suggested = _roundHalfKg(suggestedWeightForCategory(item.serviceCode));
+        if (suggested <= 0) {
+          _categoryWeights.remove(item.serviceCode);
+        } else {
+          _categoryWeights[item.serviceCode] = suggested;
+        }
+      }
       notifyListeners();
     }
   }
@@ -1515,6 +1567,8 @@ class CartManager extends ChangeNotifier {
     for (var item in _catalog) {
       item.quantity = 0;
     }
+    _categoryWeights.clear();
+    _manualWeightCategories.clear();
     notifyListeners();
   }
 }

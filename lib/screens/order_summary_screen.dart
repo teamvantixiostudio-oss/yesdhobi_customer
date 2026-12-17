@@ -84,19 +84,21 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
         }
       }
 
-      // 3. Prepare items payload
+      // 3. Prepare items & categoryWeights payload
       final itemsPayload = _cartManager.selectedItems.map((item) => {
         'code': item.id,
         'quantity': item.quantity,
       }).toList();
+      final categoryWeights = _cartManager.selectedCategoryWeights;
 
       final now = DateTime.now();
       final pickupDate = widget.isoPickupDate ??
           "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
 
-      // 4. Call live AWS backend
+      // 4. Call live AWS backend (Pay Online settles after rider weighs & photos clothes)
       final orderRes = await CustomerApiService.instance.placeOrder(
-        items: itemsPayload.isNotEmpty ? itemsPayload : [{'code': 'wi_1', 'quantity': 1}],
+        items: itemsPayload,
+        categoryWeights: categoryWeights.isNotEmpty ? categoryWeights : null,
         addressId: addressId,
         pickupDate: pickupDate,
         pickupSlot: _cartManager.selectedSlot.isNotEmpty ? _cartManager.selectedSlot : '6-8 PM',
@@ -106,12 +108,6 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
       );
 
       final rawId = orderRes['id']?.toString() ?? '';
-      if (_selectedPaymentMethod == 0 && rawId.isNotEmpty) {
-        await CustomerApiService.instance.confirmOnlinePayment(
-          orderId: rawId,
-          method: 'UPI',
-        );
-      }
       final rawNumber = orderRes['orderNumber']?.toString() ?? orderRes['displayId']?.toString() ?? '100001';
       final cleanNumber = rawNumber
           .replaceAll('#', '')
@@ -212,8 +208,8 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Selected Items Breakdown
-                  if (selectedItems.isEmpty)
+                  // Selected Items & Weight Categories Breakdown
+                  if (selectedItems.isEmpty && _cartManager.selectedCategoryWeights.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
@@ -224,46 +220,89 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                         ),
                       ),
                     )
-                  else
-                    ...selectedItems.map((item) {
-                      final itemTotal = item.price * item.quantity;
-                      return Padding(
+                  else ...[
+                    for (final entry in _cartManager.selectedCategoryWeights.entries)
+                      Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            RichText(
-                              text: TextSpan(
-                                text: '${item.name} (${item.category.title}) ',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  TextSpan(
-                                    text: 'x${item.quantity}',
+                                  Text(
+                                    '${_cartManager.serviceByCode(entry.key)?.name ?? entry.key} (${entry.value} kg × ₹${_cartManager.rateForCategory(entry.key).round()}/kg)',
                                     style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 12.5,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
-                                      color: const Color(0xFF94A3B8),
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Estimated weight charge',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 11,
+                                      color: const Color(0xFF64748B),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             Text(
-                              '₹$itemTotal',
+                              '₹${(entry.value * _cartManager.rateForCategory(entry.key)).round()} est.',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ...selectedItems.map((item) {
+                      final isKg = item.isWeightBased;
+                      final itemTotal = item.price * item.quantity;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: RichText(
+                                text: TextSpan(
+                                  text: '${item.name} (${item.serviceName}) ',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: 'x${item.quantity}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Text(
+                              isKg ? item.approxWeightLabel : '₹$itemTotal',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: isKg ? 11.5 : 13.5,
+                                fontWeight: isKg ? FontWeight.w600 : FontWeight.w700,
+                                color: isKg ? const Color(0xFF64748B) : AppColors.textPrimary,
                               ),
                             ),
                           ],
                         ),
                       );
                     }),
+                  ],
 
                   const Divider(color: Color(0xFFF1F5F9), height: 24),
 
@@ -308,7 +347,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Grand Total',
+                        _cartManager.hasWashWeightItems ? 'Estimated Total' : 'Grand Total',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -476,13 +515,26 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        'Pay Online (UPI / Card)',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pay Online (UPI / Card)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Exact bill sent after rider weighs & photos clothes. Pickup OTP unlocks after payment.',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -545,13 +597,26 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        'Pay on Delivery / Pickup (Cash or UPI)',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pay on Delivery (COD)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Pickup OTP given now; pay cash to delivery rider to unlock Delivery OTP.',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              color: const Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

@@ -48,6 +48,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   late int _discount;
   late int _grandTotal;
   double _deliveryFee = 0.0;
+  List<String> _pickupPhotos = [];
+  double? _actualWeightKg;
+  double? _estimatedWeightKg;
+  DateTime? _weightConfirmedAt;
 
   @override
   void initState() {
@@ -101,20 +105,34 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     return source.map((it) {
       final name = it['name']?.toString() ?? it['item']?.toString() ?? 'Laundry Item';
       final service = it['serviceName']?.toString() ?? it['service']?.toString() ?? 'Care Service';
+      final serviceLower = service.toLowerCase();
       final qty = (it['quantity'] as num?)?.toInt() ?? 1;
+      final matches = CartManager.instance.catalog.where(
+        (c) =>
+            c.name.toLowerCase() == name.toLowerCase() &&
+            (c.category.title.toLowerCase() == serviceLower || serviceLower == 'care service'),
+      );
+      final isWeightItem = (it['unitPrice'] is num && (it['unitPrice'] as num) == 0) ||
+          serviceLower.contains('wash & fold') ||
+          serviceLower.contains('wash & iron') ||
+          serviceLower == 'wash_fold' ||
+          serviceLower == 'wash_iron' ||
+          (matches.isNotEmpty && matches.first.isWeightBased);
+
       int price = (it['price'] as num?)?.toInt() ?? (it['lineTotal'] as num?)?.toInt() ?? 0;
 
-      if (price <= 0) {
+      if (price <= 0 && !isWeightItem) {
         final unitPrice = (it['unitPrice'] as num?)?.toInt();
         if (unitPrice != null && unitPrice > 0) {
           price = unitPrice * qty;
+        } else if (matches.isNotEmpty && matches.first.price > 0) {
+          price = matches.first.price * qty;
         } else {
-          // Look up price from local catalog
-          final matches = CartManager.instance.catalog.where(
-            (c) => c.name.toLowerCase() == name.toLowerCase(),
+          final anyMatch = CartManager.instance.catalog.where(
+            (c) => c.name.toLowerCase() == name.toLowerCase() && !c.isWeightBased && c.price > 0,
           );
-          if (matches.isNotEmpty) {
-            price = matches.first.price * qty;
+          if (anyMatch.isNotEmpty) {
+            price = anyMatch.first.price * qty;
           }
         }
       }
@@ -124,6 +142,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         'service': service,
         'quantity': qty,
         'price': price,
+        'isWeightBased': isWeightItem,
       };
     }).toList();
   }
@@ -157,6 +176,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       final deliv = (deliveryRaw as num?)?.toDouble() ?? _deliveryFee;
       final grand = (totalRaw as num?)?.toInt() ?? (sub > 0 ? (sub - disc) : _grandTotal);
 
+      final photosRaw = (order['pickupPhotos'] is List)
+          ? (order['pickupPhotos'] as List).map((e) => e.toString()).where((u) => u.isNotEmpty).toList()
+          : _pickupPhotos;
+      final actualW = (order['actualWeightKg'] as num?)?.toDouble();
+      final estW = (order['estimatedWeightKg'] as num?)?.toDouble();
+      final confirmedAtStr = order['weightConfirmedAt']?.toString();
+      final confirmedAt = confirmedAtStr != null ? DateTime.tryParse(confirmedAtStr) : null;
+
       setState(() {
         if (order['status'] != null) _status = order['status'].toString().toUpperCase();
         if (order['rider']?['name'] != null) _riderName = order['rider']['name'].toString();
@@ -165,6 +192,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         _subtotal = sub;
         _discount = disc;
         _grandTotal = grand;
+        _pickupPhotos = photosRaw;
+        if (actualW != null) _actualWeightKg = actualW;
+        if (estW != null) _estimatedWeightKg = estW;
+        if (confirmedAt != null) _weightConfirmedAt = confirmedAt;
       });
     } catch (_) {}
   }
@@ -269,6 +300,101 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       color: const Color(0xFF64748B),
                     ),
                   ),
+                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _weightConfirmedAt != null && _actualWeightKg != null
+                                  ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
+                                  : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0369A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_pickupPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pickup Clothes Photos (${_pickupPhotos.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 74,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _pickupPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, idx) {
+                          final url = _pickupPhotos[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: const EdgeInsets.all(12),
+                                  child: Stack(
+                                    children: [
+                                      InteractiveViewer(
+                                        child: Center(
+                                          child: Image.network(url, fit: BoxFit.contain),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close, color: Colors.white),
+                                          onPressed: () => Navigator.of(context).pop(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 74,
+                                  height: 74,
+                                  color: const Color(0xFFE2E8F0),
+                                  child: const Icon(Icons.image_not_supported_outlined),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -308,38 +434,145 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            RichText(
-                              text: TextSpan(
-                                text: '${item['name']} (${item['service']}) ',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                                children: [
-                                  TextSpan(
-                                    text: 'x${item['quantity']}',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: const Color(0xFF64748B),
-                                    ),
+                            Expanded(
+                              child: RichText(
+                                text: TextSpan(
+                                  text: '${item['name']} (${item['service']}) ',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
                                   ),
-                                ],
+                                  children: [
+                                    TextSpan(
+                                      text: 'x${item['quantity']}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
-                              '₹${item['price']}',
+                              item['isWeightBased'] == true &&
+                                      ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                  ? 'Per KG'
+                                  : '₹${item['price']}',
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: 14,
+                                fontSize: item['isWeightBased'] == true &&
+                                        ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                    ? 12
+                                    : 14,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: item['isWeightBased'] == true &&
+                                        ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                    ? const Color(0xFF0284C7)
+                                    : AppColors.textPrimary,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
+                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _weightConfirmedAt != null && _actualWeightKg != null
+                                  ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
+                                  : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0369A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_pickupPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pickup Clothes Photos (${_pickupPhotos.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 74,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _pickupPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, idx) {
+                          final url = _pickupPhotos[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: const EdgeInsets.all(12),
+                                  child: Stack(
+                                    children: [
+                                      InteractiveViewer(
+                                        child: Center(
+                                          child: Image.network(url, fit: BoxFit.contain),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close, color: Colors.white),
+                                          onPressed: () => Navigator.of(context).pop(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 74,
+                                  height: 74,
+                                  color: const Color(0xFFE2E8F0),
+                                  child: const Icon(Icons.image_not_supported_outlined),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -391,7 +624,11 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'Grand Total',
+                        _weightConfirmedAt == null &&
+                                (_estimatedWeightKg != null ||
+                                    _items.any((i) => i['isWeightBased'] == true))
+                            ? 'Estimated Total'
+                            : 'Grand Total',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
@@ -408,6 +645,101 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     ],
                   ),
+                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _weightConfirmedAt != null && _actualWeightKg != null
+                                  ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
+                                  : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0369A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_pickupPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pickup Clothes Photos (${_pickupPhotos.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 74,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _pickupPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, idx) {
+                          final url = _pickupPhotos[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: const EdgeInsets.all(12),
+                                  child: Stack(
+                                    children: [
+                                      InteractiveViewer(
+                                        child: Center(
+                                          child: Image.network(url, fit: BoxFit.contain),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close, color: Colors.white),
+                                          onPressed: () => Navigator.of(context).pop(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 74,
+                                  height: 74,
+                                  color: const Color(0xFFE2E8F0),
+                                  child: const Icon(Icons.image_not_supported_outlined),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -437,6 +769,101 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       height: 1.45,
                     ),
                   ),
+                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _weightConfirmedAt != null && _actualWeightKg != null
+                                  ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
+                                  : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0369A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_pickupPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pickup Clothes Photos (${_pickupPhotos.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 74,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _pickupPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, idx) {
+                          final url = _pickupPhotos[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: const EdgeInsets.all(12),
+                                  child: Stack(
+                                    children: [
+                                      InteractiveViewer(
+                                        child: Center(
+                                          child: Image.network(url, fit: BoxFit.contain),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close, color: Colors.white),
+                                          onPressed: () => Navigator.of(context).pop(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 74,
+                                  height: 74,
+                                  color: const Color(0xFFE2E8F0),
+                                  child: const Icon(Icons.image_not_supported_outlined),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -489,6 +916,101 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     ],
                   ),
+                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFBAE6FD)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _weightConfirmedAt != null && _actualWeightKg != null
+                                  ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
+                                  : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF0369A1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (_pickupPhotos.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Pickup Clothes Photos (${_pickupPhotos.length})',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF475569),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 74,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _pickupPhotos.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (ctx, idx) {
+                          final url = _pickupPhotos[idx];
+                          return GestureDetector(
+                            onTap: () {
+                              showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: const EdgeInsets.all(12),
+                                  child: Stack(
+                                    children: [
+                                      InteractiveViewer(
+                                        child: Center(
+                                          child: Image.network(url, fit: BoxFit.contain),
+                                        ),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        right: 8,
+                                        child: IconButton(
+                                          icon: const Icon(Icons.close, color: Colors.white),
+                                          onPressed: () => Navigator.of(context).pop(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.network(
+                                url,
+                                width: 74,
+                                height: 74,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  width: 74,
+                                  height: 74,
+                                  color: const Color(0xFFE2E8F0),
+                                  child: const Icon(Icons.image_not_supported_outlined),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

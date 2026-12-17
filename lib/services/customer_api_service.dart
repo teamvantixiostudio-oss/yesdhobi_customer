@@ -180,6 +180,14 @@ class CustomerApiService {
   // Catalog & Promo
   // ---------------------------------------------------------------------------
 
+  Future<List<Map<String, dynamic>>> getCatalogServices() async {
+    final res = await _client.get('/catalog/services');
+    if (res.containsKey('data') && res['data'] is List) {
+      return List<Map<String, dynamic>>.from(res['data']);
+    }
+    return [];
+  }
+
   /// The live price list. Codes here (wf_1, wi_3 ...) are the same ones
   /// `placeOrder` sends back, so prices can never drift from what we charge.
   Future<List<Map<String, dynamic>>> getCatalogItems() async {
@@ -251,11 +259,13 @@ class CustomerApiService {
   Future<Map<String, dynamic>> validateCoupon({
     required String code,
     required List<Map<String, dynamic>> items,
+    Map<String, double>? categoryWeights,
     bool isExpress = false,
   }) async {
     return await _client.post('/orders/validate-coupon', {
       'code': code.trim(),
       'items': items,
+      if (categoryWeights != null && categoryWeights.isNotEmpty) 'categoryWeights': categoryWeights,
       'isExpress': isExpress,
     });
   }
@@ -274,11 +284,13 @@ class CustomerApiService {
 
   Future<Map<String, dynamic>> quoteOrder({
     required List<Map<String, dynamic>> items,
+    Map<String, double>? categoryWeights,
     String? promoCode,
     bool isExpress = false,
   }) async {
     final body = <String, dynamic>{
       'items': items,
+      if (categoryWeights != null && categoryWeights.isNotEmpty) 'categoryWeights': categoryWeights,
       'isExpress': isExpress,
     };
     if (promoCode != null && promoCode.trim().isNotEmpty) {
@@ -289,6 +301,7 @@ class CustomerApiService {
 
   Future<Map<String, dynamic>> placeOrder({
     required List<Map<String, dynamic>> items,
+    Map<String, double>? categoryWeights,
     required String addressId,
     required String pickupDate,
     required String pickupSlot,
@@ -299,6 +312,7 @@ class CustomerApiService {
   }) async {
     final body = <String, dynamic>{
       'items': items,
+      if (categoryWeights != null && categoryWeights.isNotEmpty) 'categoryWeights': categoryWeights,
       'addressId': addressId,
       'pickupDate': pickupDate,
       'pickupSlot': pickupSlot,
