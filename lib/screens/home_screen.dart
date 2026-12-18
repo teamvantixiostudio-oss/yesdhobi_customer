@@ -33,7 +33,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late int _selectedBottomNav;
   String _selectedLocation = 'Choose delivery location';
   int _selectedOrderFilter = 0; // 0: Active, 1: Completed, 2: Cancelled
@@ -53,6 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _selectedBottomNav = widget.initialTab;
+    WidgetsBinding.instance.addObserver(this);
     CartManager.instance.addListener(_onCatalogUpdated);
     CartManager.instance.loadCatalogFromServer(force: true);
     _loadUserDataAndOrders();
@@ -121,7 +122,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      CartManager.instance.loadCatalogFromServer(force: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     CartManager.instance.removeListener(_onCatalogUpdated);
     _scrollController.dispose();
     super.dispose();

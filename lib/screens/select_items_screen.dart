@@ -51,11 +51,8 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
       case 'wash_iron':
         return 'assets/images/service_wash_iron.jpg';
       case 'steam_iron':
-      case 'dry_iron':
         return 'assets/images/service_steam_iron.jpg';
       case 'dry_cleaning':
-      case 'wet_cleaning':
-      case 'stain_removal':
         return 'assets/images/service_dry_clean.png';
       case 'shoe_cleaning':
         return 'assets/images/service_shoe_clean.png';
@@ -74,11 +71,8 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
       case 'wash_iron':
         return Icons.iron_rounded;
       case 'steam_iron':
-      case 'dry_iron':
         return Icons.sanitizer_rounded;
       case 'dry_cleaning':
-      case 'wet_cleaning':
-      case 'stain_removal':
         return Icons.checkroom_rounded;
       case 'shoe_cleaning':
         return Icons.cleaning_services_rounded;

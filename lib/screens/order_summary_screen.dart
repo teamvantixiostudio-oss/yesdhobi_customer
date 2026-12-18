@@ -29,6 +29,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
   void initState() {
     super.initState();
     _cartManager.addListener(_onCartUpdated);
+    _cartManager.loadCatalogFromServer(force: true);
   }
 
   @override
@@ -39,6 +40,218 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
 
   void _onCartUpdated() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _confirmAndPlaceOrder() async {
+    if (_isPlacingOrder) return;
+    final hasKgOrder = _cartManager.selectedCategoryWeights.isNotEmpty;
+    bool agreed = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Widget bulletRow(String title, String body) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '→ ',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                        height: 1.45,
+                      ),
+                    ),
+                    Expanded(
+                      child: RichText(
+                        text: TextSpan(
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            color: const Color(0xFF334155),
+                            height: 1.45,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '$title ',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            TextSpan(text: body),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return Dialog(
+              backgroundColor: const Color(0xFFF1F5F9),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+              ),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Before You Confirm',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (hasKgOrder) ...[
+                            bulletRow(
+                              'Everyday Clothes Only (Per KG):',
+                              'Shirts, T-shirts, jeans, pants, kurtas & daily wear.',
+                            ),
+                            bulletRow(
+                              'Household Items Excluded:',
+                              'Bedsheets, towels, blankets & curtains are billed per piece under Household.',
+                            ),
+                          ] else
+                            bulletRow(
+                              'Per-Piece Care:',
+                              'Clothes are inspected and billed per piece according to selected service.',
+                            ),
+                          bulletRow(
+                            'Doorstep Weight & Photo Check:',
+                            'Your rider takes clothes photos & confirms exact weight at pickup to finalize the bill.',
+                          ),
+                          bulletRow(
+                            'Payment & OTP:',
+                            'Pay Online unlocks Pickup OTP; Pay on Delivery unlocks Delivery OTP after payment.',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      onTap: () => setDialogState(() => agreed = !agreed),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: Checkbox(
+                                value: agreed,
+                                activeColor: AppColors.primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                onChanged: (val) =>
+                                    setDialogState(() => agreed = val ?? false),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text.rich(
+                                TextSpan(
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    color: const Color(0xFF334155),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  children: const [
+                                    TextSpan(text: 'I agree to the '),
+                                    TextSpan(
+                                      text: 'Terms & Conditions',
+                                      style: TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogCtx).pop(false),
+                          child: Text(
+                            'Cancel',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ElevatedButton(
+                          onPressed: agreed
+                              ? () => Navigator.of(dialogCtx).pop(true)
+                              : null,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            disabledBackgroundColor: const Color(0xFFCBD5E1),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 22,
+                              vertical: 11,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            'Confirm',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await _onPlaceOrder();
+    }
   }
 
   Future<void> _onPlaceOrder() async {
@@ -630,7 +843,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
             CustomButton(
               text: 'Place Order • ₹${_cartManager.grandTotal}',
               isLoading: _isPlacingOrder,
-              onPressed: _onPlaceOrder,
+              onPressed: _confirmAndPlaceOrder,
             ),
 
             const SizedBox(height: 24),

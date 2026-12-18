@@ -27,7 +27,8 @@ enum ServiceCategory {
   }
 }
 
-/// Maps a backend service-category code onto the six tabs this app shows.
+/// Maps a backend service-category code onto the six core tabs; custom categories
+/// created dynamically by the admin return null and are driven by serviceCode.
 ServiceCategory? serviceCategoryFromCode(String? code) {
   switch (code) {
     case 'wash_fold':
@@ -35,11 +36,8 @@ ServiceCategory? serviceCategoryFromCode(String? code) {
     case 'wash_iron':
       return ServiceCategory.washAndIron;
     case 'steam_iron':
-    case 'dry_iron':
       return ServiceCategory.steamIron;
     case 'dry_cleaning':
-    case 'wet_cleaning':
-    case 'stain_removal':
       return ServiceCategory.dryCleaning;
     case 'shoe_cleaning':
       return ServiceCategory.shoeCleaning;

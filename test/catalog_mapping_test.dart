@@ -38,12 +38,10 @@ void main() {
       expect(serviceCategoryFromCode('households'), ServiceCategory.household);
     });
 
-    test('folds the three services with no tab of their own into the nearest one', () {
-      // the server defines these, but this build has no tab for them; they are
-      // folded rather than dropped so the items stay orderable
-      expect(serviceCategoryFromCode('dry_iron'), ServiceCategory.steamIron);
-      expect(serviceCategoryFromCode('wet_cleaning'), ServiceCategory.dryCleaning);
-      expect(serviceCategoryFromCode('stain_removal'), ServiceCategory.dryCleaning);
+    test('retired legacy services return null instead of folding into active tabs', () {
+      expect(serviceCategoryFromCode('dry_iron'), isNull);
+      expect(serviceCategoryFromCode('wet_cleaning'), isNull);
+      expect(serviceCategoryFromCode('stain_removal'), isNull);
     });
 
     test('returns null for anything unrecognised instead of guessing', () {
