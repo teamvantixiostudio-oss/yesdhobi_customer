@@ -1,8 +1,10 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
+
 import '../main.dart';
 import '../models/laundry_item.dart';
 import '../services/customer_api_service.dart';
@@ -12,7 +14,9 @@ import '../theme/app_theme.dart';
 import '../widgets/promo_launch_popup.dart';
 import '../widgets/location_selection_sheet.dart';
 import '../widgets/yes_dhobi_logo.dart';
+
 import 'package:geolocator/geolocator.dart';
+
 import 'select_items_screen.dart';
 import 'track_order_screen.dart';
 import 'manage_addresses_screen.dart';
@@ -23,10 +27,7 @@ import 'login_screen.dart';
 class HomeScreen extends StatefulWidget {
   final int initialTab;
 
-  const HomeScreen({
-    super.key,
-    this.initialTab = 0,
-  });
+  const HomeScreen({super.key, this.initialTab = 0});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -52,6 +53,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _selectedBottomNav = widget.initialTab;
+    CartManager.instance.addListener(_onCatalogUpdated);
+    CartManager.instance.loadCatalogFromServer(force: true);
     _loadUserDataAndOrders();
 
     // Ensure absolutely no lingering snackbars from previous auth screens bleed onto home
@@ -69,8 +72,10 @@ class _HomeScreenState extends State<HomeScreen> {
       final isServiceEnabled = await Geolocator.isLocationServiceEnabled();
       final permission = await Geolocator.checkPermission();
 
-      final hasGpsPermission = isServiceEnabled &&
-          (permission == LocationPermission.always || permission == LocationPermission.whileInUse);
+      final hasGpsPermission =
+          isServiceEnabled &&
+          (permission == LocationPermission.always ||
+              permission == LocationPermission.whileInUse);
 
       if (hasGpsPermission) {
         final geo = await LocationService.instance.getCurrentLocationAddress();
@@ -89,7 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
       // If location is not enabled or user has not yet chosen an address in this session,
       // prompt the location selection bottom sheet with options to enable GPS or pick saved addresses
-      final hasChosen = CartManager.instance.pickupAddress.trim().isNotEmpty &&
+      final hasChosen =
+          CartManager.instance.pickupAddress.trim().isNotEmpty &&
           !CartManager.instance.pickupAddress.toLowerCase().contains('choose');
 
       if (!hasChosen) {
@@ -110,8 +116,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _onCatalogUpdated() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    CartManager.instance.removeListener(_onCatalogUpdated);
     _scrollController.dispose();
     super.dispose();
   }
@@ -141,9 +152,11 @@ class _HomeScreenState extends State<HomeScreen> {
         if (u['email'] != null) _userEmail = u['email'].toString();
         await prefs.setString('user_data', jsonEncode(u));
       }
-      if (profile['referralCode'] != null && profile['referralCode'].toString().isNotEmpty) {
+      if (profile['referralCode'] != null &&
+          profile['referralCode'].toString().isNotEmpty) {
         _referralCode = profile['referralCode'].toString();
-      } else if (profile['customer'] is Map && profile['customer']['referralCode'] != null) {
+      } else if (profile['customer'] is Map &&
+          profile['customer']['referralCode'] != null) {
         _referralCode = profile['customer']['referralCode'].toString();
       }
     } catch (_) {}
@@ -158,9 +171,13 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final addrs = await CustomerApiService.instance.getAddresses();
       if (addrs.isNotEmpty) {
-        final def = addrs.firstWhere((a) => a['isDefault'] == true, orElse: () => addrs.first);
+        final def = addrs.firstWhere(
+          (a) => a['isDefault'] == true,
+          orElse: () => addrs.first,
+        );
         final tag = def['label']?.toString() ?? 'Home';
-        final line1 = def['line1']?.toString() ?? def['street']?.toString() ?? '';
+        final line1 =
+            def['line1']?.toString() ?? def['street']?.toString() ?? '';
         final city = def['city']?.toString() ?? 'Hyderabad';
         final area = line1.isNotEmpty ? line1 : city;
         _selectedLocation = '$tag - $area';
@@ -268,14 +285,42 @@ class _HomeScreenState extends State<HomeScreen> {
     },
   ];
 
-
-
-  void _onServiceSelected(ServiceCategory category) {
+  void _onServiceSelected(ServiceCategory category, {String? serviceCode}) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (context) => SelectItemsScreen(initialCategory: category),
+        builder: (context) => SelectItemsScreen(
+          initialCategory: category,
+          initialServiceCode: serviceCode,
+        ),
       ),
     );
+  }
+
+  List<Map<String, dynamic>> get _effectiveServiceCards {
+    final live = CartManager.instance.liveServices;
+    if (live.isEmpty) return _serviceCards;
+    return live.map((srv) {
+      final mappedCat =
+          serviceCategoryFromCode(srv.code) ?? ServiceCategory.washAndFold;
+      final existing = _serviceCards.where(
+        (c) => (c['category'] as ServiceCategory) == mappedCat,
+      );
+      final meta = existing.isNotEmpty ? existing.first : null;
+      final priceLabel = srv.rateUnit.toUpperCase() == 'KG'
+          ? '₹${srv.basePrice.round()}/kg'
+          : 'From ₹${(srv.fromPrice > 0 ? srv.fromPrice : srv.basePrice).round()}';
+      return {
+        'title': srv.name,
+        'price': priceLabel,
+        'category': mappedCat,
+        'serviceCode': srv.code,
+        'image': meta?['image'] ?? 'assets/images/service_wash_fold.jpg',
+        'bg': meta?['bg'] ?? const Color(0xFFEFF6FF),
+        'tint': meta?['tint'] ?? const Color(0xFF2563EB),
+        'badge': meta?['badge'] ?? 'CARE',
+        'icon': meta?['icon'] ?? Icons.local_laundry_service_outlined,
+      };
+    }).toList();
   }
 
   @override
@@ -296,9 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
-          border: Border(
-            top: BorderSide(color: Color(0xFFF1F5F9), width: 1.2),
-          ),
+          border: Border(top: BorderSide(color: Color(0xFFF1F5F9), width: 1.2)),
         ),
         child: BottomNavigationBar(
           currentIndex: _selectedBottomNav,
@@ -400,7 +443,10 @@ class _HomeScreenState extends State<HomeScreen> {
               SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -607,7 +653,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF1E3A8A).withValues(alpha: 0.25),
+                            color: const Color(0xFF1E3A8A)
+                                .withValues(alpha: 0.25),
                             blurRadius: 16,
                             offset: const Offset(0, 8),
                           ),
@@ -672,14 +719,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             child: Image.asset(
                               'assets/images/laundry_basket.jpg',
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Container(
-                                color: Colors.white.withValues(alpha: 0.15),
-                                child: const Icon(
-                                  Icons.shopping_basket_outlined,
-                                  color: Colors.white,
-                                  size: 40,
-                                ),
-                              ),
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                    color: Colors.white.withValues(alpha: 0.15),
+                                    child: const Icon(
+                                      Icons.shopping_basket_outlined,
+                                      color: Colors.white,
+                                      size: 40,
+                                    ),
+                                  ),
                             ),
                           ),
                         ],
@@ -700,19 +748,20 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 3 Columns x 2 Rows 3D Grid
+                  // Dynamic Grid from Admin Panel live services
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _serviceCards.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.85,
-                    ),
+                    itemCount: _effectiveServiceCards.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.85,
+                        ),
                     itemBuilder: (context, index) {
-                      final card = _serviceCards[index];
+                      final card = _effectiveServiceCards[index];
                       return _build3DServiceCard(card);
                     },
                   ),
@@ -752,7 +801,10 @@ class _HomeScreenState extends State<HomeScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => _onServiceSelected(category),
+          onTap: () => _onServiceSelected(
+            category,
+            serviceCode: card['serviceCode'] as String?,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Column(
@@ -781,7 +833,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             errorBuilder: (ctx, err, stack) => Container(
                               color: bg,
                               child: Icon(
-                                card['icon'] as IconData? ?? Icons.local_laundry_service,
+                                card['icon'] as IconData? ??
+                                    Icons.local_laundry_service,
                                 color: tint,
                                 size: 34,
                               ),
@@ -790,7 +843,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         : Container(
                             color: bg,
                             child: Icon(
-                              card['icon'] as IconData? ?? Icons.local_laundry_service,
+                              card['icon'] as IconData? ??
+                                  Icons.local_laundry_service,
                               color: tint,
                               size: 34,
                             ),
@@ -818,7 +872,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 // Price Badge
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: tint.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(6),
@@ -848,7 +905,8 @@ class _HomeScreenState extends State<HomeScreen> {
         .replaceAll('YD', '')
         .replaceAll('-', '')
         .trim();
-    final statusText = _topActiveOrder!['statusLabel']?.toString() ?? 'Processing at facility';
+    final statusText =
+        _topActiveOrder!['statusLabel']?.toString() ?? 'Processing at facility';
 
     return GestureDetector(
       onTap: () {
@@ -973,7 +1031,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: AppColors.primary,
+                  ),
                   onPressed: () => _fetchOrdersByFilter(_selectedOrderFilter),
                 ),
               ],
@@ -1007,11 +1068,17 @@ class _HomeScreenState extends State<HomeScreen> {
             else if (_realOrders.isEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 48,
+                  horizontal: 24,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFF1F5F9), width: 1.5),
+                  border: Border.all(
+                    color: const Color(0xFFF1F5F9),
+                    width: 1.5,
+                  ),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1043,8 +1110,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       _selectedOrderFilter == 0
                           ? 'You have no active orders in progress.'
                           : _selectedOrderFilter == 1
-                              ? 'You have no completed orders yet.'
-                              : 'You have no cancelled orders.',
+                          ? 'You have no completed orders yet.'
+                          : 'You have no cancelled orders.',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 13,
@@ -1091,15 +1158,32 @@ class _HomeScreenState extends State<HomeScreen> {
                     .trim();
                 final orderNum = cleanNumber.isNotEmpty
                     ? '#YD-$cleanNumber'
-                    : (rawId.length > 8 ? '#YD-${rawId.substring(0, 8)}' : '#YD-$rawId');
-                final status = (order['status']?.toString() ?? 'PLANNED').toUpperCase();
+                    : (rawId.length > 8
+                          ? '#YD-${rawId.substring(0, 8)}'
+                          : '#YD-$rawId');
+                final status = (order['status']?.toString() ?? 'PLANNED')
+                    .toUpperCase();
                 final createdAt = order['createdAt']?.toString() ?? '';
                 String dateDisplay = 'Recent';
                 if (createdAt.isNotEmpty) {
                   try {
                     final dt = DateTime.parse(createdAt).toLocal();
-                    final months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-                    dateDisplay = '${dt.day} ${months[dt.month - 1]} ${dt.year}';
+                    final months = [
+                      'Jan',
+                      'Feb',
+                      'Mar',
+                      'Apr',
+                      'May',
+                      'Jun',
+                      'Jul',
+                      'Aug',
+                      'Sep',
+                      'Oct',
+                      'Nov',
+                      'Dec',
+                    ];
+                    dateDisplay =
+                        '${dt.day} ${months[dt.month - 1]} ${dt.year}';
                   } catch (_) {
                     dateDisplay = createdAt.split('T').first;
                   }
@@ -1115,21 +1199,34 @@ class _HomeScreenState extends State<HomeScreen> {
                   badgeText = const Color(0xFFDC2626);
                 }
 
-                final pricing = (order['pricing'] is Map) ? (order['pricing'] as Map<String, dynamic>) : null;
+                final pricing = (order['pricing'] is Map)
+                    ? (order['pricing'] as Map<String, dynamic>)
+                    : null;
                 final subtotalRaw = pricing?['subtotal'] ?? order['subtotal'];
                 final discountRaw = pricing?['discount'] ?? order['discount'];
-                final totalRaw = pricing?['total'] ??
+                final totalRaw =
+                    pricing?['total'] ??
                     order['amount'] ??
                     order['finalAmount'] ??
                     order['totalAmount'] ??
                     order['total'];
 
-                final itemsList = (order['items'] is List) ? (order['items'] as List) : [];
+                final itemsList = (order['items'] is List)
+                    ? (order['items'] as List)
+                    : [];
                 final mappedItems = itemsList.map((it) {
-                  final name = it['name']?.toString() ?? it['item']?.toString() ?? 'Laundry Item';
-                  final service = it['serviceName']?.toString() ?? it['service']?.toString() ?? 'Care Service';
+                  final name =
+                      it['name']?.toString() ??
+                      it['item']?.toString() ??
+                      'Laundry Item';
+                  final service =
+                      it['serviceName']?.toString() ??
+                      it['service']?.toString() ??
+                      'Care Service';
                   final qty = (it['quantity'] as num?)?.toInt() ?? 1;
-                  final unitP = (it['unitPrice'] as num?)?.toInt() ?? (it['price'] as num?)?.toInt();
+                  final unitP =
+                      (it['unitPrice'] as num?)?.toInt() ??
+                      (it['price'] as num?)?.toInt();
                   final lineT = (it['lineTotal'] as num?)?.toInt();
 
                   int price = 0;
@@ -1158,11 +1255,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   0,
                   (sum, i) => sum + ((i['price'] as num?)?.toInt() ?? 0),
                 );
-                final subtotalVal = (subtotalRaw as num?)?.toInt() ??
+                final subtotalVal =
+                    (subtotalRaw as num?)?.toInt() ??
                     (computedSubtotal > 0 ? computedSubtotal : 0);
                 final discountVal = (discountRaw as num?)?.toInt() ?? 0;
-                final grandTotalVal = (totalRaw as num?)?.toInt() ??
-                    (subtotalVal > 0 ? (subtotalVal - discountVal) : computedSubtotal);
+                final grandTotalVal =
+                    (totalRaw as num?)?.toInt() ??
+                    (subtotalVal > 0
+                        ? (subtotalVal - discountVal)
+                        : computedSubtotal);
 
                 final itemCount = mappedItems.fold<int>(
                   0,
@@ -1170,14 +1271,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 );
                 final totalAmt = grandTotalVal.toString();
 
-                final bool isActive = status != 'DELIVERED' && status != 'COMPLETED' && status != 'CANCELLED';
+                final bool isActive =
+                    status != 'DELIVERED' &&
+                    status != 'COMPLETED' &&
+                    status != 'CANCELLED';
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
+                    border: Border.all(
+                      color: const Color(0xFFE2E8F0),
+                      width: 1.2,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.02),
@@ -1191,39 +1298,55 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(18),
                       onTap: () {
-                        final addrLine = order['address']?['line']?.toString() ?? '';
-                        final addrCity = order['address']?['city']?.toString() ?? '';
-                        final addrPin = order['address']?['pincode']?.toString() ?? '';
+                        final addrLine =
+                            order['address']?['line']?.toString() ?? '';
+                        final addrCity =
+                            order['address']?['city']?.toString() ?? '';
+                        final addrPin =
+                            order['address']?['pincode']?.toString() ?? '';
 
                         String fullAddr = addrLine;
                         if (fullAddr.isEmpty) {
-                          fullAddr = [addrCity, addrPin].where((s) => s.isNotEmpty).join(', ');
+                          fullAddr = [
+                            addrCity,
+                            addrPin,
+                          ].where((s) => s.isNotEmpty).join(', ');
                         } else {
-                          if (addrCity.isNotEmpty && !fullAddr.toLowerCase().contains(addrCity.toLowerCase())) {
+                          if (addrCity.isNotEmpty &&
+                              !fullAddr.toLowerCase().contains(
+                                addrCity.toLowerCase(),
+                              )) {
                             fullAddr += ', $addrCity';
                           }
-                          if (addrPin.isNotEmpty && !fullAddr.contains(addrPin)) {
+                          if (addrPin.isNotEmpty &&
+                              !fullAddr.contains(addrPin)) {
                             fullAddr += ' - $addrPin';
                           }
                         }
 
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => OrderDetailsScreen(
-                              orderId: orderNum,
-                              rawOrderId: rawId,
-                              status: status,
-                              dateSubtitle: 'Ordered on $dateDisplay',
-                              deliveryAddress: fullAddr.isNotEmpty ? fullAddr : 'Doorstep Delivery',
-                              items: mappedItems,
-                              subtotal: subtotalVal,
-                              discount: discountVal,
-                              grandTotal: grandTotalVal,
-                              riderName: order['rider']?['name']?.toString() ?? 'Assigned Partner',
-                              rating: 5.0,
-                            ),
-                          ),
-                        ).then((_) => _loadUserDataAndOrders());
+                        Navigator.of(context)
+                            .push(
+                              MaterialPageRoute(
+                                builder: (context) => OrderDetailsScreen(
+                                  orderId: orderNum,
+                                  rawOrderId: rawId,
+                                  status: status,
+                                  dateSubtitle: 'Ordered on $dateDisplay',
+                                  deliveryAddress: fullAddr.isNotEmpty
+                                      ? fullAddr
+                                      : 'Doorstep Delivery',
+                                  items: mappedItems,
+                                  subtotal: subtotalVal,
+                                  discount: discountVal,
+                                  grandTotal: grandTotalVal,
+                                  riderName:
+                                      order['rider']?['name']?.toString() ??
+                                      'Assigned Partner',
+                                  rating: 5.0,
+                                ),
+                              ),
+                            )
+                            .then((_) => _loadUserDataAndOrders());
                       },
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -1334,16 +1457,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                 height: 42,
                                 child: ElevatedButton.icon(
                                   onPressed: () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (context) => TrackOrderScreen(
-                                          orderId: orderNum,
-                                          rawOrderId: rawId,
-                                        ),
-                                      ),
-                                    ).then((_) => _loadUserDataAndOrders());
+                                    Navigator.of(context)
+                                        .push(
+                                          MaterialPageRoute(
+                                            builder: (context) =>
+                                                TrackOrderScreen(
+                                                  orderId: orderNum,
+                                                  rawOrderId: rawId,
+                                                ),
+                                          ),
+                                        )
+                                        .then((_) => _loadUserDataAndOrders());
                                   },
-                                  icon: const Icon(Icons.location_on_outlined, size: 16),
+                                  icon: const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 16,
+                                  ),
                                   label: Text(
                                     'Track Live Order',
                                     style: GoogleFonts.plusJakartaSans(
@@ -1369,14 +1498,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                   onPressed: () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute(
-                                        builder: (context) => const SelectItemsScreen(
-                                          initialCategory: ServiceCategory.washAndFold,
-                                        ),
+                                        builder: (context) =>
+                                            const SelectItemsScreen(
+                                              initialCategory:
+                                                  ServiceCategory.washAndFold,
+                                            ),
                                       ),
                                     );
                                   },
                                   style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                                    side: const BorderSide(
+                                      color: Color(0xFFE2E8F0),
+                                    ),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
@@ -1488,21 +1621,30 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 12),
                         GestureDetector(
                           onTap: () {
-                            Clipboard.setData(ClipboardData(text: _referralCode));
+                            Clipboard.setData(
+                              ClipboardData(text: _referralCode),
+                            );
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Referral code $_referralCode copied!'),
+                                content: Text(
+                                  'Referral code $_referralCode copied!',
+                                ),
                                 backgroundColor: AppColors.primary,
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.4)),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.4),
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1516,7 +1658,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Icon(Icons.copy_rounded, color: Colors.white, size: 14),
+                                const Icon(
+                                  Icons.copy_rounded,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
                               ],
                             ),
                           ),
@@ -1563,7 +1709,8 @@ class _HomeScreenState extends State<HomeScreen> {
               final badge = type == 'FREE_DELIVERY'
                   ? 'FREE DELIVERY'
                   : (type == 'PERCENTAGE' ? '$val% OFF' : '₹$val OFF');
-              final desc = p['description']?.toString() ?? p['title']?.toString() ?? '';
+              final desc =
+                  p['description']?.toString() ?? p['title']?.toString() ?? '';
               final until = p['validUntil'] != null
                   ? 'Expires ${p['validUntil'].toString().split('T').first}'
                   : 'Limited Time Offer';
@@ -1579,7 +1726,8 @@ class _HomeScreenState extends State<HomeScreen> {
             _buildCouponCard(
               code: 'FIRST20',
               discountBadge: '20% OFF',
-              description: 'Get 20% off your very first laundry or dry clean order!',
+              description:
+                  'Get 20% off your very first laundry or dry clean order!',
               expiry: 'Active Promotion',
               discountPercent: 20,
             ),
@@ -1625,7 +1773,10 @@ class _HomeScreenState extends State<HomeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
@@ -1675,7 +1826,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               GestureDetector(
                 onTap: () {
-                  CartManager.instance.applyCoupon(code, discountPercent: discountPercent);
+                  CartManager.instance.applyCoupon(
+                    code,
+                    discountPercent: discountPercent,
+                  );
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Coupon $code applied to your cart!'),
@@ -1744,7 +1898,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           Flexible(
                             child: Text(
-                              _userName.isNotEmpty ? _userName : 'Customer Profile',
+                              _userName.isNotEmpty
+                                  ? _userName
+                                  : 'Customer Profile',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w800,
@@ -1766,10 +1922,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         _userEmail.isNotEmpty && _userPhone.isNotEmpty
                             ? '$_userEmail • $_userPhone'
                             : (_userPhone.isNotEmpty
-                                ? _userPhone
-                                : (_userEmail.isNotEmpty
-                                    ? _userEmail
-                                    : 'Tap to update profile')),
+                                  ? _userPhone
+                                  : (_userEmail.isNotEmpty
+                                        ? _userEmail
+                                        : 'Tap to update profile')),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12.5,
                           color: const Color(0xFF64748B),
@@ -1813,8 +1969,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: () {
               _showInfoDialog(
                 title: 'Order Preferences',
-                message:
-                    'Default Preferences:\n• Detergent: Hypoallergenic Eco\n• Iron Temperature: Fabric Safe\n• Packaging: Eco-Friendly Paper Bags',
+                message: 'Default Preferences:\n• Detergent: Hypoallergenic Eco\n• Iron Temperature: Fabric Safe\n• Packaging: Eco-Friendly Paper Bags',
               );
             },
           ),
@@ -1847,7 +2002,9 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Thank you for rating Yes Dhobi 5 Stars! ⭐⭐⭐⭐⭐'),
+                  content: Text(
+                    'Thank you for rating Yes Dhobi 5 Stars! ⭐⭐⭐⭐⭐',
+                  ),
                   backgroundColor: AppColors.primary,
                 ),
               );
@@ -1859,8 +2016,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onTap: () {
               _showInfoDialog(
                 title: 'About Yes Dhobi',
-                message:
-                    'Yes Dhobi App v1.0.0\nYour trusted door-to-door fabric care & dry cleaning partner.',
+                message: 'Yes Dhobi App v1.0.0\nYour trusted door-to-door fabric care & dry cleaning partner.',
               );
             },
           ),
@@ -1885,10 +2041,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Center(
             child: Column(
               children: [
-                const YesDhobiLogo(
-                  height: 26,
-                  variant: LogoVariant.navy,
-                ),
+                const YesDhobiLogo(height: 26, variant: LogoVariant.navy),
                 const SizedBox(height: 8),
                 Text(
                   'Pure Freshness • Doorstep Delivery\nv1.0.0',
@@ -1917,8 +2070,9 @@ class _HomeScreenState extends State<HomeScreen> {
     bool isDestructive = false,
   }) {
     final color = isDestructive ? const Color(0xFFDC2626) : AppColors.primary;
-    final textColor =
-        isDestructive ? const Color(0xFFDC2626) : AppColors.textPrimary;
+    final textColor = isDestructive
+        ? const Color(0xFFDC2626)
+        : AppColors.textPrimary;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -2007,7 +2161,10 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(
               width: 16,
               height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
             ),
             SizedBox(width: 12),
             Text('Detecting GPS location...'),
@@ -2044,7 +2201,9 @@ class _HomeScreenState extends State<HomeScreen> {
             isDefault: true,
           );
           if (savedAddr['id'] != null) {
-            CartManager.instance.setSelectedAddressId(savedAddr['id'].toString());
+            CartManager.instance.setSelectedAddressId(
+              savedAddr['id'].toString(),
+            );
           }
         } catch (_) {}
 
@@ -2062,7 +2221,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('GPS not available. Showing saved address: $_selectedLocation'),
+              content: Text(
+                'GPS not available. Showing saved address: $_selectedLocation',
+              ),
               backgroundColor: const Color(0xFF334155),
               behavior: SnackBarBehavior.floating,
             ),
@@ -2168,34 +2329,52 @@ class _HomeScreenState extends State<HomeScreen> {
                       onChanged: doSearch,
                       decoration: InputDecoration(
                         hintText: 'Search any location on real maps...',
-                        hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: const Color(0xFF94A3B8)),
-                        prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary, size: 20),
+                        hintStyle: GoogleFonts.plusJakartaSans(
+                          fontSize: 13,
+                          color: const Color(0xFF94A3B8),
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: AppColors.primary,
+                          size: 20,
+                        ),
                         suffixIcon: isSearchingMap
                             ? const Padding(
                                 padding: EdgeInsets.all(12.0),
                                 child: SizedBox(
                                   width: 14,
                                   height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               )
                             : searchCtrl.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 16),
-                                    onPressed: () {
-                                      searchCtrl.clear();
-                                      doSearch('');
-                                    },
-                                  )
-                                : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            ? IconButton(
+                                icon: const Icon(Icons.clear, size: 16),
+                                onPressed: () {
+                                  searchCtrl.clear();
+                                  doSearch('');
+                                },
+                              )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFCBD5E1),
+                          ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1.5,
+                          ),
                         ),
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
@@ -2220,19 +2399,31 @@ class _HomeScreenState extends State<HomeScreen> {
                             final place = mapResults[idx];
                             return ListTile(
                               dense: true,
-                              leading: const Icon(Icons.place_rounded, color: AppColors.primary, size: 18),
+                              leading: const Icon(
+                                Icons.place_rounded,
+                                color: AppColors.primary,
+                                size: 18,
+                              ),
                               title: Text(
                                 place.formatted,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               subtitle: Text(
                                 '${place.city} (📍 ${place.latitude.toStringAsFixed(3)}, ${place.longitude.toStringAsFixed(3)})',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 10.5, color: const Color(0xFF64748B)),
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10.5,
+                                  color: const Color(0xFF64748B),
+                                ),
                               ),
                               onTap: () async {
-                                final area = place.area.isNotEmpty ? place.area : place.city;
+                                final area = place.area.isNotEmpty
+                                    ? place.area
+                                    : place.city;
                                 setState(() => _selectedLocation = '📍 $area');
                                 CartManager.instance.setPickupAddress(
                                   place.formatted,
@@ -2241,17 +2432,23 @@ class _HomeScreenState extends State<HomeScreen> {
                                 );
                                 Navigator.pop(context);
                                 try {
-                                  final newAddr = await CustomerApiService.instance.createAddress(
-                                    label: area,
-                                    line1: place.formatted,
-                                    city: place.city,
-                                    pincode: place.pincode.isNotEmpty ? place.pincode : '500081',
-                                    lat: place.latitude,
-                                    lng: place.longitude,
-                                    isDefault: true,
-                                  );
+                                  final newAddr = await CustomerApiService
+                                      .instance
+                                      .createAddress(
+                                        label: area,
+                                        line1: place.formatted,
+                                        city: place.city,
+                                        pincode: place.pincode.isNotEmpty
+                                            ? place.pincode
+                                            : '500081',
+                                        lat: place.latitude,
+                                        lng: place.longitude,
+                                        isDefault: true,
+                                      );
                                   if (newAddr['id'] != null) {
-                                    CartManager.instance.setSelectedAddressId(newAddr['id'].toString());
+                                    CartManager.instance.setSelectedAddressId(
+                                      newAddr['id'].toString(),
+                                    );
                                   }
                                 } catch (_) {}
                               },
@@ -2270,10 +2467,16 @@ class _HomeScreenState extends State<HomeScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFEFF6FF),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFFDBEAFE), width: 1.2),
+                        border: Border.all(
+                          color: const Color(0xFFDBEAFE),
+                          width: 1.2,
+                        ),
                       ),
                       child: ListTile(
-                        leading: const Icon(Icons.my_location_rounded, color: AppColors.primary),
+                        leading: const Icon(
+                          Icons.my_location_rounded,
+                          color: AppColors.primary,
+                        ),
                         title: Text(
                           'Use Current Location (GPS)',
                           style: GoogleFonts.plusJakartaSans(
@@ -2289,7 +2492,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: const Color(0xFF64748B),
                           ),
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.primary),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.primary,
+                        ),
                         onTap: () {
                           Navigator.pop(context);
                           _handleDetectGpsLocation();
@@ -2314,7 +2520,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(color: AppColors.primary),
+                          child: CircularProgressIndicator(
+                            color: AppColors.primary,
+                          ),
                         ),
                       )
                     else if (addrs.isEmpty)
@@ -2335,19 +2543,29 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: ListView.separated(
                           shrinkWrap: true,
                           itemCount: addrs.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 8),
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 8),
                           itemBuilder: (ctx, index) {
                             final a = addrs[index];
                             final label = a['label']?.toString() ?? 'Address';
-                            final line1 = a['line1']?.toString() ?? a['street']?.toString() ?? '';
+                            final line1 =
+                                a['line1']?.toString() ??
+                                a['street']?.toString() ??
+                                '';
                             final city = a['city']?.toString() ?? '';
                             final pincode = a['pincode']?.toString() ?? '';
                             final isDefault = a['isDefault'] == true;
                             final lat = (a['lat'] as num?)?.toDouble();
                             final lng = (a['lng'] as num?)?.toDouble();
 
-                            final fullParts = [line1, city, pincode].where((s) => s.isNotEmpty).toList();
-                            final displaySub = fullParts.isNotEmpty ? fullParts.join(', ') : 'Delivery Address';
+                            final fullParts = [
+                              line1,
+                              city,
+                              pincode,
+                            ].where((s) => s.isNotEmpty).toList();
+                            final displaySub = fullParts.isNotEmpty
+                                ? fullParts.join(', ')
+                                : 'Delivery Address';
 
                             final icon = label.toLowerCase().contains('work')
                                 ? Icons.work_outline_rounded
@@ -2358,7 +2576,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: isDefault ? AppColors.primary : const Color(0xFFE2E8F0),
+                                  color: isDefault
+                                      ? AppColors.primary
+                                      : const Color(0xFFE2E8F0),
                                   width: isDefault ? 1.4 : 1,
                                 ),
                               ),
@@ -2376,10 +2596,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                     if (isDefault) ...[
                                       const SizedBox(width: 8),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFDCFCE7),
-                                          borderRadius: BorderRadius.circular(6),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
                                         ),
                                         child: Text(
                                           'DEFAULT',
@@ -2394,10 +2619,15 @@ class _HomeScreenState extends State<HomeScreen> {
                                     if (lat != null && lng != null) ...[
                                       const SizedBox(width: 6),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 1.5,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFEFF6FF),
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: Text(
                                           'GPS',
@@ -2422,7 +2652,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 onTap: () {
                                   final area = line1.isNotEmpty ? line1 : city;
-                                  setState(() => _selectedLocation = '$label - $area');
+                                  setState(
+                                    () => _selectedLocation = '$label - $area',
+                                  );
                                   CartManager.instance.setPickupAddress(
                                     displaySub,
                                     addressId: a['id']?.toString(),
@@ -2439,7 +2671,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 10),
                     ListTile(
-                      leading: const Icon(Icons.add_location_alt_outlined, color: AppColors.primary),
+                      leading: const Icon(
+                        Icons.add_location_alt_outlined,
+                        color: AppColors.primary,
+                      ),
                       title: Text(
                         '+ Add & Manage Addresses',
                         style: GoogleFonts.plusJakartaSans(
@@ -2450,11 +2685,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       onTap: () {
                         Navigator.pop(context);
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => const ManageAddressesScreen(),
-                          ),
-                        ).then((_) => _loadUserDataAndOrders());
+                        Navigator.of(context)
+                            .push(
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    const ManageAddressesScreen(),
+                              ),
+                            )
+                            .then((_) => _loadUserDataAndOrders());
                       },
                     ),
                   ],
@@ -2544,14 +2782,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   onPressed: () {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Direct Message to CEO feature will be active soon!'),
+                        content: Text(
+                          'Direct Message to CEO feature will be active soon!',
+                        ),
                         backgroundColor: AppColors.primary,
                         behavior: SnackBarBehavior.floating,
                       ),
@@ -2672,7 +2914,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Profile updated successfully!'),
+                                  content: Text(
+                                    'Profile updated successfully!',
+                                  ),
                                   backgroundColor: AppColors.primary,
                                 ),
                               );
@@ -2718,5 +2962,5 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-    }
+  }
 }

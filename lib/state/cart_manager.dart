@@ -92,6 +92,7 @@ class CartManager extends ChangeNotifier {
             _liveServices
               ..clear()
               ..addAll(parsedServices);
+            notifyListeners();
           }
         }
       } catch (_) {}
@@ -143,13 +144,11 @@ class CartManager extends ChangeNotifier {
         ));
       }
 
-      if (mapped.isNotEmpty) {
-        _catalog
-          ..clear()
-          ..addAll(mapped);
-        _catalogIsLive = true;
-        notifyListeners();
-      }
+      _catalog
+        ..clear()
+        ..addAll(mapped);
+      _catalogIsLive = true;
+      notifyListeners();
     } catch (e) {
       debugPrint('Could not load the live price list: $e');
     } finally {

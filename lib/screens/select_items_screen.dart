@@ -8,10 +8,12 @@ import 'schedule_pickup_screen.dart';
 
 class SelectItemsScreen extends StatefulWidget {
   final ServiceCategory initialCategory;
+  final String? initialServiceCode;
 
   const SelectItemsScreen({
     super.key,
     this.initialCategory = ServiceCategory.washAndFold,
+    this.initialServiceCode,
   });
 
   @override
@@ -26,7 +28,8 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedServiceCode = widget.initialCategory.defaultCode;
+    _selectedServiceCode =
+        widget.initialServiceCode ?? widget.initialCategory.defaultCode;
     _cartManager.addListener(_onCartChanged);
     _cartManager.loadCatalogFromServer(force: true);
   }
