@@ -1341,29 +1341,13 @@ class CartManager extends ChangeNotifier {
     return grams / 1000.0;
   }
 
-  static double _roundHalfKg(double kg) {
-    if (kg <= 0) return 0;
-    final rounded = (kg * 2).round() / 2.0;
-    return rounded < 0.5 ? 0.5 : rounded;
-  }
-
   double weightForCategory(String serviceCode) {
     if (!isCategoryWeightBased(serviceCode)) return 0;
-    final explicit = _categoryWeights[serviceCode];
-    if (explicit != null && explicit > 0) return explicit;
-    return _roundHalfKg(suggestedWeightForCategory(serviceCode));
+    return suggestedWeightForCategory(serviceCode);
   }
 
   void setCategoryWeight(String serviceCode, double kg) {
-    final clamped = kg <= 0 ? 0.0 : (kg > 200 ? 200.0 : ((kg * 2).round() / 2.0));
-    if (clamped <= 0) {
-      _categoryWeights.remove(serviceCode);
-      _manualWeightCategories.remove(serviceCode);
-    } else {
-      _categoryWeights[serviceCode] = clamped;
-      _manualWeightCategories.add(serviceCode);
-    }
-    notifyListeners();
+    // Weights are calculated automatically from item approx weights.
   }
 
   Map<String, double> get selectedCategoryWeights {
@@ -1462,8 +1446,8 @@ class CartManager extends ChangeNotifier {
     if (index != -1) {
       final item = _catalog[index];
       item.quantity++;
-      if (item.isWeightBased && !_manualWeightCategories.contains(item.serviceCode)) {
-        _categoryWeights[item.serviceCode] = _roundHalfKg(suggestedWeightForCategory(item.serviceCode));
+      if (item.isWeightBased) {
+        _categoryWeights[item.serviceCode] = suggestedWeightForCategory(item.serviceCode);
       }
       notifyListeners();
     }
@@ -1474,8 +1458,8 @@ class CartManager extends ChangeNotifier {
     if (index != -1 && _catalog[index].quantity > 0) {
       final item = _catalog[index];
       item.quantity--;
-      if (item.isWeightBased && !_manualWeightCategories.contains(item.serviceCode)) {
-        final suggested = _roundHalfKg(suggestedWeightForCategory(item.serviceCode));
+      if (item.isWeightBased) {
+        final suggested = suggestedWeightForCategory(item.serviceCode);
         if (suggested <= 0) {
           _categoryWeights.remove(item.serviceCode);
         } else {

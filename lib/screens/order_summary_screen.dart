@@ -445,7 +445,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '${_cartManager.serviceByCode(entry.key)?.name ?? entry.key} (${entry.value} kg × ₹${_cartManager.rateForCategory(entry.key).round()}/kg)',
+                                    '${_cartManager.serviceByCode(entry.key)?.name ?? entry.key} (${entry.value.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')} kg / ${(entry.value * 1000).round()}g × ₹${_cartManager.rateForCategory(entry.key).round()}/kg)',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,

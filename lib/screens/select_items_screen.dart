@@ -313,8 +313,8 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                             const SizedBox(height: 2),
                             Text(
                               suggestedWeightKg > 0
-                                  ? 'Suggested from items: ~${suggestedWeightKg.toStringAsFixed(2)} kg • Final weight checked at doorstep'
-                                  : 'Select clothes below or set your estimated weight (kg)',
+                                  ? 'Auto-calculated: ${suggestedWeightKg.toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '')} kg (${(suggestedWeightKg * 1000).round()}g) • Final weight checked at doorstep'
+                                  : 'Add clothes below — estimated weight & price calculate automatically',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
@@ -345,63 +345,6 @@ class _SelectItemsScreenState extends State<SelectItemsScreen> {
                             ),
                           ),
                         ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Estimated Load Weight:',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            InkWell(
-                              onTap: () => _cartManager.setCategoryWeight(
-                                activeCode,
-                                (selectedWeightKg - 0.5).clamp(0.0, 200.0),
-                              ),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                child: Icon(Icons.remove_rounded, size: 16, color: AppColors.primary),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
-                              child: Text(
-                                '${selectedWeightKg.toStringAsFixed(selectedWeightKg == selectedWeightKg.roundToDouble() ? 0 : 1)} kg',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => _cartManager.setCategoryWeight(
-                                activeCode,
-                                selectedWeightKg == 0 ? 1.0 : selectedWeightKg + 0.5,
-                              ),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                child: Icon(Icons.add_rounded, size: 16, color: AppColors.primary),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ],
                   ),
