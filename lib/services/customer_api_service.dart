@@ -268,7 +268,7 @@ class CustomerApiService {
       'items': items,
       if (categoryWeights != null && categoryWeights.isNotEmpty) 'categoryWeights': categoryWeights,
       'isExpress': isExpress,
-      if (paymentMethod != null) 'paymentMethod': paymentMethod,
+      'paymentMethod': ?paymentMethod,
     });
   }
 
