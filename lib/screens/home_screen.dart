@@ -43,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _userPhone = '';
   String _referralCode = '';
   List<Map<String, dynamic>> _promotions = [];
+  bool _promotionsLoaded = false;
   List<Map<String, dynamic>> _realOrders = [];
   bool _isLoadingOrders = false;
   Map<String, dynamic>? _topActiveOrder;
@@ -172,8 +173,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     try {
       final promos = await CustomerApiService.instance.getPromotions();
-      if (mounted && promos.isNotEmpty) {
-        setState(() => _promotions = promos);
+      if (mounted) {
+        setState(() {
+          _promotions = promos;
+          _promotionsLoaded = true;
+        });
       }
     } catch (_) {}
 
@@ -1731,6 +1735,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 discountPercent: val,
               );
             })
+          else if (_promotionsLoaded)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.local_offer_outlined, color: Color(0xFF94A3B8), size: 32),
+                  const SizedBox(height: 8),
+                  Text(
+                    'No active coupons right now',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Check back soon for new offers and promo codes.',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            )
           else ...[
             _buildCouponCard(
               code: 'FIRST20',

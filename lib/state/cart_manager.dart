@@ -2,6 +2,18 @@ import 'package:flutter/foundation.dart';
 import '../models/laundry_item.dart';
 import '../services/customer_api_service.dart';
 
+class DeliveryFeeTier {
+  final double minOrder;
+  final double? maxOrder;
+  final double fee;
+
+  const DeliveryFeeTier({
+    required this.minOrder,
+    this.maxOrder,
+    required this.fee,
+  });
+}
+
 class CartManager extends ChangeNotifier {
   static final CartManager instance = CartManager._internal();
   CartManager._internal() {
@@ -29,6 +41,7 @@ class CartManager extends ChangeNotifier {
   bool _couponApplied = false;
   String _couponCode = 'PAYNOW10';
   double _couponDiscountPercent = 7.5;
+  double? _couponDiscountAmount;
 
   List<LaundryItem> get catalog => _catalog;
   List<DynamicServiceCategory> get liveServices => List.unmodifiable(_liveServices);
@@ -54,11 +67,29 @@ class CartManager extends ChangeNotifier {
       try {
         final cfg = await CustomerApiService.instance.getCatalogConfig();
         final minFree = (cfg['minOrderForFreePickup'] as num?)?.toInt();
+        final fullFree = (cfg['freeDeliveryThreshold'] as num?)?.toInt();
+        final midFee = (cfg['midTierDeliveryFee'] as num?)?.toInt();
         final fee = (cfg['deliveryFee'] as num?)?.toInt();
         final gst = (cfg['taxPercent'] as num?)?.toDouble();
+        final tiersRaw = cfg['deliveryFeeTiers'];
+        if (tiersRaw is List) {
+          final parsedTiers = <DeliveryFeeTier>[];
+          for (final t in tiersRaw) {
+            if (t is Map) {
+              final minO = (t['minOrder'] as num?)?.toDouble() ?? 0;
+              final maxO = (t['maxOrder'] as num?)?.toDouble();
+              final f = (t['fee'] as num?)?.toDouble() ?? 0;
+              parsedTiers.add(DeliveryFeeTier(minOrder: minO, maxOrder: maxO, fee: f));
+            }
+          }
+          deliveryFeeTiers = parsedTiers;
+        }
         if (minFree != null && minFree > 0) freeDeliveryThreshold = minFree;
+        if (fullFree != null && fullFree >= 0) fullFreeDeliveryThreshold = fullFree;
+        if (midFee != null && midFee >= 0) midTierDeliveryFee = midFee;
         if (fee != null && fee >= 0) standardDeliveryFee = fee;
         if (gst != null && gst >= 0) taxPercent = gst;
+        notifyListeners();
       } catch (_) {}
 
       try {
@@ -1395,23 +1426,29 @@ class CartManager extends ChangeNotifier {
   static int midTierDeliveryFee = 60;
   static int standardDeliveryFee = 120;
   static double taxPercent = 18.0;
+  static List<DeliveryFeeTier> deliveryFeeTiers = [
+    const DeliveryFeeTier(minOrder: 0, maxOrder: 298.99, fee: 120),
+    const DeliveryFeeTier(minOrder: 299, maxOrder: 599.99, fee: 60),
+    const DeliveryFeeTier(minOrder: 600, maxOrder: null, fee: 0),
+  ];
   static const String payNowCouponCode = 'PAYNOW10';
   static const double payNowDiscountPercent = 7.5;
   static const int payNowMinOrder = 299;
 
-  /// Tiered delivery fee:
-  /// - < ₹299: ₹120 (standardDeliveryFee)
-  /// - ₹299 to ₹599: ₹60 (midTierDeliveryFee)
-  /// - >= ₹600: FREE (₹0)
   int get deliveryFee {
-    if (subtotal == 0 || subtotal >= fullFreeDeliveryThreshold) return 0;
-    if (subtotal >= freeDeliveryThreshold) return midTierDeliveryFee;
-    return standardDeliveryFee;
+    if (subtotal == 0 || deliveryFeeTiers.isEmpty) return 0;
+    final ordered = [...deliveryFeeTiers]..sort((a, b) => b.minOrder.compareTo(a.minOrder));
+    for (final tier in ordered) {
+      if (subtotal >= tier.minOrder && (tier.maxOrder == null || subtotal <= tier.maxOrder!)) {
+        return tier.fee.round();
+      }
+    }
+    return 0;
   }
 
   double get exactDiscountAmount {
     if (!_couponApplied || subtotal == 0) return 0;
-    final raw = (subtotal * (_couponDiscountPercent / 100));
+    final raw = _couponDiscountAmount ?? (subtotal * (_couponDiscountPercent / 100));
     final rounded = (raw * 100).round() / 100.0;
     final cap = (subtotal + deliveryFee).toDouble();
     return rounded > cap ? cap : rounded;
@@ -1520,6 +1557,14 @@ class CartManager extends ChangeNotifier {
   void applyCoupon(String code, {num discountPercent = payNowDiscountPercent}) {
     _couponCode = code.trim().toUpperCase();
     _couponDiscountPercent = discountPercent > 0 ? discountPercent.toDouble() : payNowDiscountPercent;
+    _couponDiscountAmount = null;
+    _couponApplied = true;
+    notifyListeners();
+  }
+
+  void applyServerCoupon({required String code, required double discountAmount}) {
+    _couponCode = code.trim().toUpperCase();
+    _couponDiscountAmount = discountAmount >= 0 ? discountAmount : 0;
     _couponApplied = true;
     notifyListeners();
   }
@@ -1527,6 +1572,7 @@ class CartManager extends ChangeNotifier {
   void clearCoupon() {
     if (!_couponApplied) return;
     _couponApplied = false;
+    _couponDiscountAmount = null;
     notifyListeners();
   }
 

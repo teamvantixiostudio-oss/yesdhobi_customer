@@ -261,12 +261,14 @@ class CustomerApiService {
     required List<Map<String, dynamic>> items,
     Map<String, double>? categoryWeights,
     bool isExpress = false,
+    String? paymentMethod,
   }) async {
     return await _client.post('/orders/validate-coupon', {
       'code': code.trim(),
       'items': items,
       if (categoryWeights != null && categoryWeights.isNotEmpty) 'categoryWeights': categoryWeights,
       'isExpress': isExpress,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
     });
   }
 

@@ -28,6 +28,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
   bool _isSubmitting = false;
   bool _payNowDismissedManually = false;
   String? _couponErrorText;
+  bool _validatingCoupon = false;
 
   // Instant Doorstep Pickup (10 Mins)
   final int _selectedTimingMode = 0;
@@ -1417,7 +1418,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     );
   }
 
-  void _applyCouponCode(String rawCode) {
+  Future<void> _applyCouponCode(String rawCode) async {
     final code = rawCode.trim().toUpperCase();
     if (code.isEmpty) {
       setState(() => _couponErrorText = 'Please enter a coupon code.');
@@ -1445,7 +1446,53 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       return;
     }
 
-    setState(() => _couponErrorText = 'Invalid or unavailable coupon code.');
+    final itemsPayload = _cartManager.selectedItems
+        .map((i) => {'code': i.id, 'quantity': i.quantity})
+        .toList();
+    if (itemsPayload.isEmpty) {
+      setState(() => _couponErrorText = 'Add items to cart before applying a coupon.');
+      return;
+    }
+
+    setState(() {
+      _validatingCoupon = true;
+      _couponErrorText = null;
+    });
+
+    try {
+      final res = await CustomerApiService.instance.validateCoupon(
+        code: code,
+        items: itemsPayload,
+        categoryWeights: _cartManager.selectedCategoryWeights.isNotEmpty
+            ? _cartManager.selectedCategoryWeights
+            : null,
+        isExpress: false,
+        paymentMethod: _selectedPaymentMethod == 0 ? 'UPI' : 'COD',
+      );
+      if (!mounted) return;
+      if (res['valid'] == true) {
+        final resolvedCode = res['code']?.toString() ?? code;
+        final discount = (res['discount'] as num?)?.toDouble() ?? 0;
+        _cartManager.applyServerCoupon(
+          code: resolvedCode,
+          discountAmount: discount,
+        );
+        _couponController.clear();
+        setState(() => _validatingCoupon = false);
+      } else {
+        setState(() {
+          _validatingCoupon = false;
+          _couponErrorText = res['message']?.toString() ?? 'Invalid or unavailable coupon code.';
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().replaceFirst(RegExp(r'^ApiException\(\d+\):\s*'), '').trim();
+      setState(() {
+        _validatingCoupon = false;
+        _couponErrorText = msg.isNotEmpty ? msg : 'Invalid or unavailable coupon code.';
+      });
+    }
   }
 
   Widget _buildApplyCouponBox() {
@@ -1529,7 +1576,11 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Use this coupon to get up to 10% OFF',
+                        isApplied
+                            ? (_cartManager.couponCode == CartManager.payNowCouponCode
+                                ? 'Use this coupon to get up to 10% OFF'
+                                : 'Discount of ₹${_cartManager.formattedDiscountAmount} applied')
+                            : 'Use this coupon to get up to 10% OFF',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -1629,7 +1680,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                 ),
                 const SizedBox(width: 8),
                 ElevatedButton(
-                  onPressed: () => _applyCouponCode(_couponController.text),
+                  onPressed: _validatingCoupon
+                      ? null
+                      : () => _applyCouponCode(_couponController.text),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
