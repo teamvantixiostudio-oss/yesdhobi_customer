@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../services/api_client.dart';
 import '../services/customer_api_service.dart';
 import '../state/cart_manager.dart';
@@ -81,12 +82,20 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               (a) => a['isDefault'] == true,
               orElse: () => list.first,
             );
-            final full = [def['line1'], def['line2'], def['city'], def['pincode']]
-                .where((s) => s != null && s.toString().isNotEmpty)
-                .join(', ');
+            final full = [
+              def['line1'],
+              def['line2'],
+              def['city'],
+              def['pincode'],
+            ].where((s) => s != null && s.toString().isNotEmpty).join(', ');
             final lat = (def['lat'] as num?)?.toDouble();
             final lng = (def['lng'] as num?)?.toDouble();
-            _cartManager.setPickupAddress(full, addressId: def['id'].toString(), lat: lat, lng: lng);
+            _cartManager.setPickupAddress(
+              full,
+              addressId: def['id'].toString(),
+              lat: lat,
+              lng: lng,
+            );
           }
         });
       }
@@ -120,16 +129,17 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
     try {
       // 2. Prepare items payload (never place an order with an empty cart)
-      final itemsPayload = _cartManager.selectedItems.map((item) => {
-        'code': item.id,
-        'quantity': item.quantity,
-      }).toList();
+      final itemsPayload = _cartManager.selectedItems
+          .map((item) => {'code': item.id, 'quantity': item.quantity})
+          .toList();
       if (itemsPayload.isEmpty) {
         if (mounted) {
           setState(() => _isSubmitting = false);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Your cart is empty. Please add at least one item before placing an order.'),
+              content: Text(
+                'Your cart is empty. Please add at least one item before placing an order.',
+              ),
               backgroundColor: Colors.redAccent,
               behavior: SnackBarBehavior.floating,
             ),
@@ -158,7 +168,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             setState(() => _isSubmitting = false);
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Please select a pickup address before placing your order.'),
+                content: Text(
+                  'Please select a pickup address before placing your order.',
+                ),
                 backgroundColor: Colors.redAccent,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -169,8 +181,11 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       }
 
       final now = DateTime.now();
-      final todayIso = "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
-      final slotLabel = _selectedTimingMode == 0 ? 'Instant (10 Mins)' : 'Evening (5:00 PM - 7:00 PM)';
+      final todayIso =
+          "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}";
+      final slotLabel = _selectedTimingMode == 0
+          ? 'Instant (10 Mins)'
+          : 'Evening (5:00 PM - 7:00 PM)';
 
       _cartManager.setPickupDate('Instant Pickup');
       _cartManager.setPickupSlot(slotLabel);
@@ -196,14 +211,19 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
           method: 'UPI',
         );
       }
-      final rawNumber = orderRes['orderNumber']?.toString() ?? orderRes['displayId']?.toString() ?? '100001';
+      final rawNumber =
+          orderRes['orderNumber']?.toString() ??
+          orderRes['displayId']?.toString() ??
+          '100001';
       final cleanNumber = rawNumber
           .replaceAll('#', '')
           .replaceAll('YD-', '')
           .replaceAll('YD', '')
           .replaceAll('-', '')
           .trim();
-      final displayId = cleanNumber.isNotEmpty ? '#YD-$cleanNumber' : '#YD-$rawId';
+      final displayId = cleanNumber.isNotEmpty
+          ? '#YD-$cleanNumber'
+          : '#YD-$rawId';
       final eta = orderRes['deliveryEta']?.toString() ?? '';
 
       _cartManager.clearCart();
@@ -225,7 +245,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Booking failed: ${e.toString().replaceAll('Exception: ', '')}'),
+            content: Text(
+              'Booking failed: ${e.toString().replaceAll('Exception: ', '')}',
+            ),
             backgroundColor: Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
@@ -271,7 +293,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
                     child: Center(
-                      child: CircularProgressIndicator(color: AppColors.primary),
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
                     ),
                   )
                 else if (_savedAddresses.isEmpty)
@@ -292,30 +316,42 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: _savedAddresses.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: Color(0xFFF1F5F9)),
                       itemBuilder: (context, index) {
                         final a = _savedAddresses[index];
-                        final full = [a['line1'], a['line2'], a['city'], a['pincode']]
-                            .where((s) => s != null && s.toString().isNotEmpty)
-                            .join(', ');
+                        final full =
+                            [a['line1'], a['line2'], a['city'], a['pincode']]
+                                .where(
+                                  (s) => s != null && s.toString().isNotEmpty,
+                                )
+                                .join(', ');
                         final label = a['label']?.toString() ?? 'Address';
-                        final isSel = _cartManager.selectedAddressId == a['id']?.toString();
+                        final isSel =
+                            _cartManager.selectedAddressId ==
+                            a['id']?.toString();
 
                         return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 6,
+                          ),
                           leading: Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: isSel ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
+                              color: isSel
+                                  ? const Color(0xFFEFF6FF)
+                                  : const Color(0xFFF8FAFC),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
                               label.toLowerCase() == 'home'
                                   ? Icons.home_rounded
                                   : label.toLowerCase() == 'work'
-                                      ? Icons.work_rounded
-                                      : Icons.location_on_rounded,
-                              color: isSel ? AppColors.primary : const Color(0xFF64748B),
+                                  ? Icons.work_rounded
+                                  : Icons.location_on_rounded,
+                              color: isSel
+                                  ? AppColors.primary
+                                  : const Color(0xFF64748B),
                               size: 20,
                             ),
                           ),
@@ -337,12 +373,21 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                             ),
                           ),
                           trailing: isSel
-                              ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 22)
+                              ? const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AppColors.primary,
+                                  size: 22,
+                                )
                               : null,
                           onTap: () {
                             final lat = (a['lat'] as num?)?.toDouble();
                             final lng = (a['lng'] as num?)?.toDouble();
-                            _cartManager.setPickupAddress(full, addressId: a['id']?.toString(), lat: lat, lng: lng);
+                            _cartManager.setPickupAddress(
+                              full,
+                              addressId: a['id']?.toString(),
+                              lat: lat,
+                              lng: lng,
+                            );
                             Navigator.pop(ctx);
                             setState(() {});
                           },
@@ -356,8 +401,13 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primary,
-                      side: const BorderSide(color: AppColors.primary, width: 1.2),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      side: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     icon: const Icon(Icons.add_rounded),
@@ -372,7 +422,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       Navigator.pop(ctx);
                       await Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ManageAddressesScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => const ManageAddressesScreen(),
+                        ),
                       );
                       _fetchAddresses();
                     },
@@ -388,8 +440,6 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
   @override
   Widget build(BuildContext context) {
-
-
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -454,7 +504,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(20),
@@ -484,7 +537,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEAB308),
                           borderRadius: BorderRadius.circular(20),
@@ -521,7 +577,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   ),
                   const SizedBox(height: 18),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
@@ -532,7 +591,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                           flex: 10,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: _buildFeaturePill(Icons.flash_on_rounded, 'Instant Alert'),
+                            child: _buildFeaturePill(
+                              Icons.flash_on_rounded,
+                              'Instant Alert',
+                            ),
                           ),
                         ),
                         Container(width: 1, height: 18, color: Colors.white24),
@@ -540,7 +602,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                           flex: 14,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: _buildFeaturePill(Icons.scale_outlined, 'Doorstep Weighing'),
+                            child: _buildFeaturePill(
+                              Icons.scale_outlined,
+                              'Doorstep Weighing',
+                            ),
                           ),
                         ),
                         Container(width: 1, height: 18, color: Colors.white24),
@@ -548,7 +613,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                           flex: 10,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: _buildFeaturePill(Icons.security_rounded, '4-Digit OTP'),
+                            child: _buildFeaturePill(
+                              Icons.security_rounded,
+                              '4-Digit OTP',
+                            ),
                           ),
                         ),
                       ],
@@ -576,10 +644,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.primary,
-                  width: 1.8,
-                ),
+                border: Border.all(color: AppColors.primary, width: 1.8),
                 boxShadow: [
                   BoxShadow(
                     color: AppColors.primary.withValues(alpha: 0.05),
@@ -620,7 +685,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                             ),
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFDCFCE7),
                                 borderRadius: BorderRadius.circular(6),
@@ -757,22 +825,22 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
 
             // 4. Pickup Instructions (Optional)
             Text(
               'Pickup Instructions (Optional)',
               style: GoogleFonts.plusJakartaSans(
-                fontSize: 16,
+                fontSize: 14.5,
                 fontWeight: FontWeight.w800,
                 color: AppColors.textPrimary,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
 
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: 6,
+              runSpacing: 6,
               children: _quickInstructions.map((chip) {
                 final isSelected = _instructionsController.text.contains(chip);
                 return GestureDetector(
@@ -787,20 +855,31 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     });
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
-                      color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
-                      borderRadius: BorderRadius.circular(10),
+                      color: isSelected
+                          ? const Color(0xFFEFF6FF)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: isSelected ? AppColors.primary : const Color(0xFFE2E8F0),
+                        color: isSelected
+                            ? AppColors.primary
+                            : const Color(0xFFE2E8F0),
                       ),
                     ),
                     child: Text(
                       chip,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12.5,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        color: isSelected ? AppColors.primary : const Color(0xFF334155),
+                        fontSize: 11.5,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? AppColors.primary
+                            : const Color(0xFF334155),
                       ),
                     ),
                   ),
@@ -808,28 +887,33 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               }).toList(),
             ),
 
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
 
             Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
               ),
               child: TextField(
                 controller: _instructionsController,
+                minLines: 1,
                 maxLines: 2,
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 13.5,
+                  fontSize: 12.5,
                   color: AppColors.textPrimary,
                 ),
                 decoration: InputDecoration(
-                  hintText: 'e.g. Ring the doorbell, gate code, tower number...',
+                  hintText: 'e.g. Ring doorbell, gate code, tower number...',
                   hintStyle: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
+                    fontSize: 12,
                     color: const Color(0xFF94A3B8),
                   ),
-                  contentPadding: const EdgeInsets.all(14),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   border: InputBorder.none,
                 ),
               ),
@@ -935,10 +1019,15 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     ],
                   ),
                   // Free delivery progress banner (Orders ₹299+ get FREE delivery, else ₹120)
-                  if (_cartManager.subtotal > 0 && _cartManager.subtotal < CartManager.freeDeliveryThreshold) ...[
+                  if (_cartManager.subtotal > 0 &&
+                      _cartManager.subtotal <
+                          CartManager.freeDeliveryThreshold) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFF7ED),
                         borderRadius: BorderRadius.circular(10),
@@ -946,7 +1035,11 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.local_shipping_outlined, color: Color(0xFFEA580C), size: 18),
+                          const Icon(
+                            Icons.local_shipping_outlined,
+                            color: Color(0xFFEA580C),
+                            size: 18,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -962,12 +1055,17 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                             onTap: () async {
                               await Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const SelectItemsScreen()),
+                                MaterialPageRoute(
+                                  builder: (_) => const SelectItemsScreen(),
+                                ),
                               );
                               setState(() {});
                             },
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
                               child: Text(
                                 '+ ADD',
                                 style: GoogleFonts.plusJakartaSans(
@@ -981,10 +1079,14 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ],
                       ),
                     ),
-                  ] else if (_cartManager.subtotal >= CartManager.freeDeliveryThreshold) ...[
+                  ] else if (_cartManager.subtotal >=
+                      CartManager.freeDeliveryThreshold) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFECFDF5),
                         borderRadius: BorderRadius.circular(10),
@@ -992,7 +1094,11 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.check_circle_rounded, color: Color(0xFF059669), size: 18),
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: Color(0xFF059669),
+                            size: 18,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -1011,15 +1117,16 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                   if (_cartManager.selectedItems.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     ..._cartManager.selectedItems.map((item) {
+                      final isKg = item.isWeightBased;
                       final itemTotal = item.price * item.quantity;
                       return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.only(bottom: 10),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             LaundryItemIcon(
                               iconKey: item.iconKey,
-                              size: 38,
+                              size: 36,
                               backgroundColor: const Color(0xFFF1F5F9),
                             ),
                             const SizedBox(width: 10),
@@ -1036,7 +1143,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${item.category.title} • ₹${item.price}/${item.unit}',
+                                    isKg
+                                        ? '${item.category.title} • ${item.approxWeightLabel}'
+                                        : '${item.category.title} • ₹${item.price}/${item.unit}',
                                     style: GoogleFonts.plusJakartaSans(
                                       fontSize: 11.5,
                                       color: const Color(0xFF64748B),
@@ -1055,14 +1164,20 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                   decoration: BoxDecoration(
                                     color: Colors.white,
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                                    border: Border.all(
+                                      color: const Color(0xFFCBD5E1),
+                                    ),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       InkWell(
-                                        onTap: () => _cartManager.decrementItem(item.id),
-                                        borderRadius: const BorderRadius.horizontal(left: Radius.circular(7)),
+                                        onTap: () =>
+                                            _cartManager.decrementItem(item.id),
+                                        borderRadius:
+                                            const BorderRadius.horizontal(
+                                              left: Radius.circular(7),
+                                            ),
                                         child: Container(
                                           width: 28,
                                           height: 30,
@@ -1075,8 +1190,12 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                         ),
                                       ),
                                       Container(
-                                        constraints: const BoxConstraints(minWidth: 24),
-                                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 24,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
                                         alignment: Alignment.center,
                                         child: Text(
                                           '${item.quantity}',
@@ -1088,8 +1207,12 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                         ),
                                       ),
                                       InkWell(
-                                        onTap: () => _cartManager.incrementItem(item.id),
-                                        borderRadius: const BorderRadius.horizontal(right: Radius.circular(7)),
+                                        onTap: () =>
+                                            _cartManager.incrementItem(item.id),
+                                        borderRadius:
+                                            const BorderRadius.horizontal(
+                                              right: Radius.circular(7),
+                                            ),
                                         child: Container(
                                           width: 28,
                                           height: 30,
@@ -1106,11 +1229,17 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '₹$itemTotal',
+                                  isKg
+                                      ? '₹${_cartManager.rateForCategory(item.serviceCode)}/kg'
+                                      : '₹$itemTotal',
                                   style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textPrimary,
+                                    fontSize: isKg ? 11 : 12.5,
+                                    fontWeight: isKg
+                                        ? FontWeight.w600
+                                        : FontWeight.w700,
+                                    color: isKg
+                                        ? const Color(0xFF0369A1)
+                                        : AppColors.textPrimary,
                                   ),
                                 ),
                               ],
@@ -1119,19 +1248,82 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ),
                       );
                     }),
+                    if (_cartManager.hasWashWeightItems) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F9FF),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFBAE6FD)),
+                        ),
+                        child: Column(
+                          children: _cartManager.selectedCategoryWeights.entries
+                              .map((entry) {
+                                final svcName =
+                                    _cartManager
+                                        .serviceByCode(entry.key)
+                                        ?.name ??
+                                    entry.key;
+                                final rate = _cartManager.rateForCategory(
+                                  entry.key,
+                                );
+                                final kgSubtotal = _cartManager
+                                    .subtotalForCategory(entry.key);
+                                final kgText = entry.value.toStringAsFixed(1);
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 2,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        '$svcName (~$kgText kg × ₹$rate/kg)',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: const Color(0xFF0369A1),
+                                        ),
+                                      ),
+                                      Text(
+                                        '₹$kgSubtotal',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: const Color(0xFF0C4A6E),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              })
+                              .toList(),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     // "Forgot something? + Add More Items" redirect button
                     InkWell(
                       onTap: () async {
                         await Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => const SelectItemsScreen()),
+                          MaterialPageRoute(
+                            builder: (_) => const SelectItemsScreen(),
+                          ),
                         );
                         setState(() {});
                       },
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 12,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(10),
@@ -1171,7 +1363,11 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.shopping_basket_outlined, color: Color(0xFF94A3B8), size: 22),
+                          const Icon(
+                            Icons.shopping_basket_outlined,
+                            color: Color(0xFF94A3B8),
+                            size: 22,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -1200,7 +1396,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                             onPressed: () async {
                               await Navigator.push(
                                 context,
-                                MaterialPageRoute(builder: (_) => const SelectItemsScreen()),
+                                MaterialPageRoute(
+                                  builder: (_) => const SelectItemsScreen(),
+                                ),
                               );
                               setState(() {});
                             },
@@ -1218,15 +1416,25 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     ),
                   ],
                   const Divider(color: Color(0xFFF1F5F9), height: 24),
-                  _buildSummaryRow('Items Subtotal', '₹${_cartManager.subtotal}'),
+                  _buildSummaryRow(
+                    'Items Subtotal',
+                    '₹${_cartManager.subtotal}',
+                  ),
                   const SizedBox(height: 8),
                   _buildSummaryRow(
                     'Instant Delivery Partner Fee',
-                    _cartManager.deliveryFee == 0 ? 'FREE' : '₹${_cartManager.deliveryFee}',
-                    originalAmount: (_cartManager.deliveryFee == 0 && _cartManager.subtotal >= CartManager.freeDeliveryThreshold)
+                    _cartManager.deliveryFee == 0
+                        ? 'FREE'
+                        : '₹${_cartManager.deliveryFee}',
+                    originalAmount:
+                        (_cartManager.deliveryFee == 0 &&
+                            _cartManager.subtotal >=
+                                CartManager.freeDeliveryThreshold)
                         ? '₹${CartManager.standardDeliveryFee}'
                         : null,
-                    amountColor: _cartManager.deliveryFee == 0 ? const Color(0xFF16A34A) : AppColors.textPrimary,
+                    amountColor: _cartManager.deliveryFee == 0
+                        ? const Color(0xFF16A34A)
+                        : AppColors.textPrimary,
                     isHighlight: true,
                   ),
                   if (_cartManager.couponApplied) ...[
@@ -1270,18 +1478,18 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               ),
             ),
 
-            const SizedBox(height: 32),
+            const SizedBox(height: 20),
 
             // 8. Confirm Pickup Button
             CustomButton(
               text: _isSubmitting
-                  ? 'Requesting Nearest Rider...'
-                  : 'Confirm & Request Instant Pickup (₹${_cartManager.formattedGrandTotal})',
+                  ? 'Confirming Pick Up...'
+                  : 'Confirm Pick Up (₹${_cartManager.formattedGrandTotal})',
               isLoading: _isSubmitting,
               onPressed: _isSubmitting ? () {} : _onConfirmAndRequestPickup,
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -1323,7 +1531,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
           ),
           boxShadow: [
             BoxShadow(
-              color: (isSelected ? AppColors.primary : Colors.black).withValues(alpha: 0.04),
+              color: (isSelected ? AppColors.primary : Colors.black).withValues(
+                alpha: 0.04,
+              ),
               blurRadius: 10,
               offset: const Offset(0, 3),
             ),
@@ -1358,13 +1568,18 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
                         ),
                       ),
                       if (badge != null) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFDCFCE7),
                             borderRadius: BorderRadius.circular(6),
@@ -1405,11 +1620,7 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                     : Border.all(color: const Color(0xFFCBD5E1), width: 1.6),
               ),
               child: isSelected
-                  ? const Icon(
-                      Icons.check,
-                      color: Colors.white,
-                      size: 14,
-                    )
+                  ? const Icon(Icons.check, color: Colors.white, size: 14)
                   : null,
             ),
           ],
@@ -1427,11 +1638,17 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
 
     if (code == CartManager.payNowCouponCode) {
       if (_selectedPaymentMethod != 0) {
-        setState(() => _couponErrorText = 'PAYNOW10 is valid only on Pay Online orders.');
+        setState(
+          () =>
+              _couponErrorText = 'PAYNOW10 is valid only on Pay Online orders.',
+        );
         return;
       }
       if (_cartManager.subtotal < CartManager.payNowMinOrder) {
-        setState(() => _couponErrorText = 'Minimum order of ₹${CartManager.payNowMinOrder} required for PAYNOW10.');
+        setState(
+          () => _couponErrorText =
+              'Minimum order of ₹${CartManager.payNowMinOrder} required for PAYNOW10.',
+        );
         return;
       }
       setState(() {
@@ -1450,7 +1667,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
         .map((i) => {'code': i.id, 'quantity': i.quantity})
         .toList();
     if (itemsPayload.isEmpty) {
-      setState(() => _couponErrorText = 'Add items to cart before applying a coupon.');
+      setState(
+        () => _couponErrorText = 'Add items to cart before applying a coupon.',
+      );
       return;
     }
 
@@ -1482,15 +1701,22 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
       } else {
         setState(() {
           _validatingCoupon = false;
-          _couponErrorText = res['message']?.toString() ?? 'Invalid or unavailable coupon code.';
+          _couponErrorText =
+              res['message']?.toString() ??
+              'Invalid or unavailable coupon code.';
         });
       }
     } catch (e) {
       if (!mounted) return;
-      final msg = e.toString().replaceFirst(RegExp(r'^ApiException\(\d+\):\s*'), '').trim();
+      final msg = e
+          .toString()
+          .replaceFirst(RegExp(r'^ApiException\(\d+\):\s*'), '')
+          .trim();
       setState(() {
         _validatingCoupon = false;
-        _couponErrorText = msg.isNotEmpty ? msg : 'Invalid or unavailable coupon code.';
+        _couponErrorText = msg.isNotEmpty
+            ? msg
+            : 'Invalid or unavailable coupon code.';
       });
     }
   }
@@ -1502,10 +1728,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     final bool isApplied = _cartManager.couponApplied;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isApplied ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
           width: 1.2,
@@ -1519,20 +1745,20 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
               const Icon(
                 Icons.local_offer_outlined,
                 color: AppColors.primary,
-                size: 18,
+                size: 16,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Text(
                 'Apply Coupon',
                 style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             decoration: BoxDecoration(
@@ -1577,9 +1803,10 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       const SizedBox(height: 2),
                       Text(
                         isApplied
-                            ? (_cartManager.couponCode == CartManager.payNowCouponCode
-                                ? 'Use this coupon to get up to 10% OFF'
-                                : 'Discount of ₹${_cartManager.formattedDiscountAmount} applied')
+                            ? (_cartManager.couponCode ==
+                                      CartManager.payNowCouponCode
+                                  ? 'Use this coupon to get up to 10% OFF'
+                                  : 'Discount of ₹${_cartManager.formattedDiscountAmount} applied')
                             : 'Use this coupon to get up to 10% OFF',
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 12,
@@ -1638,69 +1865,92 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
             ),
           ),
           if (!isApplied) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _couponController,
-                    textCapitalization: TextCapitalization.characters,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Enter coupon code (e.g. PAYNOW10)',
-                      hintStyle: GoogleFonts.plusJakartaSans(
+                  child: SizedBox(
+                    height: 38,
+                    child: TextField(
+                      controller: _couponController,
+                      textCapitalization: TextCapitalization.characters,
+                      style: GoogleFonts.plusJakartaSans(
                         fontSize: 12.5,
-                        color: const Color(0xFF94A3B8),
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
                       ),
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.primary),
+                      decoration: InputDecoration(
+                        hintText: 'Enter coupon code',
+                        hintStyle: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          color: const Color(0xFF94A3B8),
+                        ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(9),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton(
-                  onPressed: _validatingCoupon
-                      ? null
-                      : () => _applyCouponCode(_couponController.text),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+                SizedBox(
+                  height: 38,
+                  child: ElevatedButton(
+                    onPressed: _validatingCoupon
+                        ? null
+                        : () => _applyCouponCode(_couponController.text),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      minimumSize: const Size(0, 38),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 0,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: Text(
-                    'APPLY',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    child: _validatingCoupon
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'APPLY',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                   ),
                 ),
               ],
