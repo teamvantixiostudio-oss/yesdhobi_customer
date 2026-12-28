@@ -1391,15 +1391,21 @@ class CartManager extends ChangeNotifier {
   }
 
   static int freeDeliveryThreshold = 299;
+  static int fullFreeDeliveryThreshold = 600;
+  static int midTierDeliveryFee = 60;
   static int standardDeliveryFee = 120;
   static double taxPercent = 18.0;
   static const String payNowCouponCode = 'PAYNOW10';
   static const double payNowDiscountPercent = 7.5;
   static const int payNowMinOrder = 299;
 
-  /// Orders >= ₹299 get FREE delivery. Orders < ₹299 incur ₹120 delivery fee.
+  /// Tiered delivery fee:
+  /// - < ₹299: ₹120 (standardDeliveryFee)
+  /// - ₹299 to ₹599: ₹60 (midTierDeliveryFee)
+  /// - >= ₹600: FREE (₹0)
   int get deliveryFee {
-    if (subtotal == 0 || subtotal >= freeDeliveryThreshold) return 0;
+    if (subtotal == 0 || subtotal >= fullFreeDeliveryThreshold) return 0;
+    if (subtotal >= freeDeliveryThreshold) return midTierDeliveryFee;
     return standardDeliveryFee;
   }
 

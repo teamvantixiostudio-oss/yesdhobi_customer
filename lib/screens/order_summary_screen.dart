@@ -528,7 +528,7 @@ class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
                   _buildSummaryRow(
                     'Delivery Partner Fee',
                     _cartManager.deliveryFee == 0 ? 'FREE' : '₹${_cartManager.deliveryFee}',
-                    originalAmount: (_cartManager.deliveryFee == 0 && _cartManager.subtotal >= CartManager.freeDeliveryThreshold)
+                    originalAmount: (_cartManager.deliveryFee < CartManager.standardDeliveryFee && _cartManager.subtotal > 0)
                         ? '₹${CartManager.standardDeliveryFee}'
                         : null,
                     amountColor: _cartManager.deliveryFee == 0 ? const Color(0xFF16A34A) : AppColors.textPrimary,
