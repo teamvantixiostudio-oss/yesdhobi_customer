@@ -94,6 +94,8 @@ class ApiClient {
           _isRefreshing = false;
           return true;
         }
+      } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+        await clearAuth();
       }
     } catch (_) {}
 

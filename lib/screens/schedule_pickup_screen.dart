@@ -243,11 +243,29 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
+        final errText = e.toString().replaceAll('Exception: ', '');
+        final isAuthError = errText.toLowerCase().contains('token') ||
+            errText.toLowerCase().contains('unauthorized') ||
+            errText.contains('401');
+        if (isAuthError) {
+          await ApiClient.instance.clearAuth();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Session expired. Please log in again to place your order.'),
+              backgroundColor: Colors.redAccent,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (route) => false,
+          );
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              'Booking failed: ${e.toString().replaceAll('Exception: ', '')}',
-            ),
+            content: Text('Booking failed: $errText'),
             backgroundColor: Colors.redAccent,
             behavior: SnackBarBehavior.floating,
           ),
