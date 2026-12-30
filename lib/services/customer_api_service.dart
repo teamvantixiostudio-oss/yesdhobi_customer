@@ -346,6 +346,13 @@ class CustomerApiService {
     return await _client.get('/orders/$id');
   }
 
+  Future<Map<String, dynamic>> addOrderItems({
+    required String orderId,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    return await _client.post('/orders/$orderId/add-items', {'items': items});
+  }
+
   Future<Map<String, dynamic>> trackOrder(String id) async {
     return await _client.get('/orders/$id/track');
   }

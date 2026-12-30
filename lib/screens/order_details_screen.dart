@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../services/customer_api_service.dart';
 import '../state/cart_manager.dart';
 import '../theme/app_theme.dart';
@@ -52,6 +53,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   double? _actualWeightKg;
   double? _estimatedWeightKg;
   DateTime? _weightConfirmedAt;
+  bool _canAddItems = false;
 
   @override
   void initState() {
@@ -76,12 +78,27 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         : (_subtotal > 0 ? (_subtotal - _discount) : computedSubtotal);
 
     // 3. Sanitize date subtitle dynamically
-    if (widget.dateSubtitle.isNotEmpty && !widget.dateSubtitle.contains('18 Oct 2026')) {
+    if (widget.dateSubtitle.isNotEmpty &&
+        !widget.dateSubtitle.contains('18 Oct 2026')) {
       _dateSubtitle = widget.dateSubtitle;
     } else {
       final now = DateTime.now();
-      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      _dateSubtitle = 'Ordered on ${now.day} ${months[now.month - 1]} ${now.year}';
+      final months = [
+        'Jan',
+        'Feb',
+        'Mar',
+        'Apr',
+        'May',
+        'Jun',
+        'Jul',
+        'Aug',
+        'Sep',
+        'Oct',
+        'Nov',
+        'Dec',
+      ];
+      _dateSubtitle =
+          'Ordered on ${now.day} ${months[now.month - 1]} ${now.year}';
     }
 
     // 4. Load live order details if rawOrderId is provided
@@ -103,23 +120,32 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   List<Map<String, dynamic>> _sanitizeItems(List<Map<String, dynamic>> source) {
     if (source.isEmpty) return [];
     return source.map((it) {
-      final name = it['name']?.toString() ?? it['item']?.toString() ?? 'Laundry Item';
-      final service = it['serviceName']?.toString() ?? it['service']?.toString() ?? 'Care Service';
+      final name =
+          it['name']?.toString() ?? it['item']?.toString() ?? 'Laundry Item';
+      final service =
+          it['serviceName']?.toString() ??
+          it['service']?.toString() ??
+          'Care Service';
       final serviceLower = service.toLowerCase();
       final qty = (it['quantity'] as num?)?.toInt() ?? 1;
       final matches = CartManager.instance.catalog.where(
         (c) =>
             c.name.toLowerCase() == name.toLowerCase() &&
-            (c.category.title.toLowerCase() == serviceLower || serviceLower == 'care service'),
+            (c.category.title.toLowerCase() == serviceLower ||
+                serviceLower == 'care service'),
       );
-      final isWeightItem = (it['unitPrice'] is num && (it['unitPrice'] as num) == 0) ||
+      final isWeightItem =
+          (it['unitPrice'] is num && (it['unitPrice'] as num) == 0) ||
           serviceLower.contains('wash & fold') ||
           serviceLower.contains('wash & iron') ||
           serviceLower == 'wash_fold' ||
           serviceLower == 'wash_iron' ||
           (matches.isNotEmpty && matches.first.isWeightBased);
 
-      int price = (it['price'] as num?)?.toInt() ?? (it['lineTotal'] as num?)?.toInt() ?? 0;
+      int price =
+          (it['price'] as num?)?.toInt() ??
+          (it['lineTotal'] as num?)?.toInt() ??
+          0;
 
       if (price <= 0 && !isWeightItem) {
         final unitPrice = (it['unitPrice'] as num?)?.toInt();
@@ -129,7 +155,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           price = matches.first.price * qty;
         } else {
           final anyMatch = CartManager.instance.catalog.where(
-            (c) => c.name.toLowerCase() == name.toLowerCase() && !c.isWeightBased && c.price > 0,
+            (c) =>
+                c.name.toLowerCase() == name.toLowerCase() &&
+                !c.isWeightBased &&
+                c.price > 0,
           );
           if (anyMatch.isNotEmpty) {
             price = anyMatch.first.price * qty;
@@ -149,14 +178,19 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
 
   Future<void> _fetchLiveOrder() async {
     try {
-      final order = await CustomerApiService.instance.getOrderById(widget.rawOrderId!);
+      final order = await CustomerApiService.instance.getOrderById(
+        widget.rawOrderId!,
+      );
       if (!mounted) return;
 
-      final pricing = (order['pricing'] is Map) ? (order['pricing'] as Map<String, dynamic>) : null;
+      final pricing = (order['pricing'] is Map)
+          ? (order['pricing'] as Map<String, dynamic>)
+          : null;
       final subtotalRaw = pricing?['subtotal'] ?? order['subtotal'];
       final discountRaw = pricing?['discount'] ?? order['discount'];
       final deliveryRaw = pricing?['deliveryFee'] ?? order['deliveryFee'];
-      final totalRaw = pricing?['total'] ??
+      final totalRaw =
+          pricing?['total'] ??
           order['amount'] ??
           order['finalAmount'] ??
           order['totalAmount'] ??
@@ -171,22 +205,40 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
         0,
         (sum, i) => sum + ((i['price'] as num?)?.toInt() ?? 0),
       );
-      final sub = (subtotalRaw as num?)?.toInt() ?? (computed > 0 ? computed : _subtotal);
+      final sub =
+          (subtotalRaw as num?)?.toInt() ??
+          (computed > 0 ? computed : _subtotal);
       final disc = (discountRaw as num?)?.toInt() ?? _discount;
       final deliv = (deliveryRaw as num?)?.toDouble() ?? _deliveryFee;
-      final grand = (totalRaw as num?)?.toInt() ?? (sub > 0 ? (sub - disc) : _grandTotal);
+      final grand =
+          (totalRaw as num?)?.toInt() ?? (sub > 0 ? (sub - disc) : _grandTotal);
 
       final photosRaw = (order['pickupPhotos'] is List)
-          ? (order['pickupPhotos'] as List).map((e) => e.toString()).where((u) => u.isNotEmpty).toList()
+          ? (order['pickupPhotos'] as List)
+                .map((e) => e.toString())
+                .where((u) => u.isNotEmpty)
+                .toList()
           : _pickupPhotos;
       final actualW = (order['actualWeightKg'] as num?)?.toDouble();
       final estW = (order['estimatedWeightKg'] as num?)?.toDouble();
       final confirmedAtStr = order['weightConfirmedAt']?.toString();
-      final confirmedAt = confirmedAtStr != null ? DateTime.tryParse(confirmedAtStr) : null;
+      final confirmedAt = confirmedAtStr != null
+          ? DateTime.tryParse(confirmedAtStr)
+          : null;
+      final payStatus =
+          order['paymentStatus']?.toString().toUpperCase() ?? 'PENDING';
+      final rawStatus = (order['status']?.toString() ?? _status).toUpperCase();
+      final canAdd = order['canAddItems'] is bool
+          ? order['canAddItems'] == true
+          : ((rawStatus == 'PENDING_PICKUP' || rawStatus == 'ASSIGNED') &&
+                confirmedAt == null &&
+                payStatus != 'PAID');
 
       setState(() {
-        if (order['status'] != null) _status = order['status'].toString().toUpperCase();
-        if (order['rider']?['name'] != null) _riderName = order['rider']['name'].toString();
+        if (order['status'] != null) _status = rawStatus;
+        _canAddItems = canAdd;
+        if (order['rider']?['name'] != null)
+          _riderName = order['rider']['name'].toString();
         _deliveryFee = deliv;
         _items = freshItems;
         _subtotal = sub;
@@ -208,14 +260,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final badgeBg = isDelivered
         ? const Color(0xFFECFDF5)
         : isCancelled
-            ? const Color(0xFFFEF2F2)
-            : const Color(0xFFEFF6FF);
+        ? const Color(0xFFFEF2F2)
+        : const Color(0xFFEFF6FF);
 
     final badgeTextColor = isDelivered
         ? const Color(0xFF059669)
         : isCancelled
-            ? const Color(0xFFDC2626)
-            : AppColors.primary;
+        ? const Color(0xFFDC2626)
+        : AppColors.primary;
 
     return Scaffold(
       backgroundColor: const Color(0xFFFAFAFC),
@@ -300,10 +352,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       color: const Color(0xFF64748B),
                     ),
                   ),
-                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                  if (_actualWeightKg != null ||
+                      _estimatedWeightKg != null) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F9FF),
                         borderRadius: BorderRadius.circular(8),
@@ -311,11 +367,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const Icon(
+                            Icons.scale_rounded,
+                            size: 16,
+                            color: Color(0xFF0284C7),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _weightConfirmedAt != null && _actualWeightKg != null
+                              _weightConfirmedAt != null &&
+                                      _actualWeightKg != null
                                   ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
                                   : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
                               style: GoogleFonts.plusJakartaSans(
@@ -359,15 +420,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       InteractiveViewer(
                                         child: Center(
-                                          child: Image.network(url, fit: BoxFit.contain),
+                                          child: Image.network(
+                                            url,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
                                         top: 8,
                                         right: 8,
                                         child: IconButton(
-                                          icon: const Icon(Icons.close, color: Colors.white),
-                                          onPressed: () => Navigator.of(context).pop(),
+                                          icon: const Icon(
+                                            Icons.close,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
                                         ),
                                       ),
                                     ],
@@ -386,7 +454,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                   width: 74,
                                   height: 74,
                                   color: const Color(0xFFE2E8F0),
-                                  child: const Icon(Icons.image_not_supported_outlined),
+                                  child: const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
                                 ),
                               ),
                             ),
@@ -406,13 +476,57 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Items Breakdown',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Items Breakdown',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      if (widget.rawOrderId != null &&
+                          widget.rawOrderId!.isNotEmpty &&
+                          _canAddItems)
+                        InkWell(
+                          onTap: _openAddMoreItemsSheet,
+                          borderRadius: BorderRadius.circular(20),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: AppColors.primary.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.add_rounded,
+                                  size: 15,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Add More',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   if (_items.isEmpty)
@@ -459,17 +573,24 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                             const SizedBox(width: 8),
                             Text(
                               item['isWeightBased'] == true &&
-                                      ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                      ((item['price'] as num?)?.toInt() ?? 0) <=
+                                          0
                                   ? 'Per KG'
                                   : '₹${item['price']}',
                               style: GoogleFonts.plusJakartaSans(
-                                fontSize: item['isWeightBased'] == true &&
-                                        ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                fontSize:
+                                    item['isWeightBased'] == true &&
+                                        ((item['price'] as num?)?.toInt() ??
+                                                0) <=
+                                            0
                                     ? 12
                                     : 14,
                                 fontWeight: FontWeight.w800,
-                                color: item['isWeightBased'] == true &&
-                                        ((item['price'] as num?)?.toInt() ?? 0) <= 0
+                                color:
+                                    item['isWeightBased'] == true &&
+                                        ((item['price'] as num?)?.toInt() ??
+                                                0) <=
+                                            0
                                     ? const Color(0xFF0284C7)
                                     : AppColors.textPrimary,
                               ),
@@ -478,10 +599,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                         ),
                       ),
                     ),
-                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                  if (_actualWeightKg != null ||
+                      _estimatedWeightKg != null) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F9FF),
                         borderRadius: BorderRadius.circular(8),
@@ -489,11 +614,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const Icon(
+                            Icons.scale_rounded,
+                            size: 16,
+                            color: Color(0xFF0284C7),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _weightConfirmedAt != null && _actualWeightKg != null
+                              _weightConfirmedAt != null &&
+                                      _actualWeightKg != null
                                   ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
                                   : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
                               style: GoogleFonts.plusJakartaSans(
@@ -537,15 +667,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       InteractiveViewer(
                                         child: Center(
-                                          child: Image.network(url, fit: BoxFit.contain),
+                                          child: Image.network(
+                                            url,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
                                         top: 8,
                                         right: 8,
                                         child: IconButton(
-                                          icon: const Icon(Icons.close, color: Colors.white),
-                                          onPressed: () => Navigator.of(context).pop(),
+                                          icon: const Icon(
+                                            Icons.close,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
                                         ),
                                       ),
                                     ],
@@ -564,7 +701,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                   width: 74,
                                   height: 74,
                                   color: const Color(0xFFE2E8F0),
-                                  child: const Icon(Icons.image_not_supported_outlined),
+                                  child: const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
                                 ),
                               ),
                             ),
@@ -593,10 +732,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _buildBillRow(
-                    label: 'Subtotal',
-                    value: '₹$_subtotal',
-                  ),
+                  _buildBillRow(label: 'Subtotal', value: '₹$_subtotal'),
                   const SizedBox(height: 10),
                   _buildBillRow(
                     label: 'Delivery Partner Fee',
@@ -626,7 +762,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       Text(
                         _weightConfirmedAt == null &&
                                 (_estimatedWeightKg != null ||
-                                    _items.any((i) => i['isWeightBased'] == true))
+                                    _items.any(
+                                      (i) => i['isWeightBased'] == true,
+                                    ))
                             ? 'Estimated Total'
                             : 'Grand Total',
                         style: GoogleFonts.plusJakartaSans(
@@ -645,10 +783,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     ],
                   ),
-                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                  if (_actualWeightKg != null ||
+                      _estimatedWeightKg != null) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F9FF),
                         borderRadius: BorderRadius.circular(8),
@@ -656,11 +798,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const Icon(
+                            Icons.scale_rounded,
+                            size: 16,
+                            color: Color(0xFF0284C7),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _weightConfirmedAt != null && _actualWeightKg != null
+                              _weightConfirmedAt != null &&
+                                      _actualWeightKg != null
                                   ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
                                   : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
                               style: GoogleFonts.plusJakartaSans(
@@ -704,15 +851,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       InteractiveViewer(
                                         child: Center(
-                                          child: Image.network(url, fit: BoxFit.contain),
+                                          child: Image.network(
+                                            url,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
                                         top: 8,
                                         right: 8,
                                         child: IconButton(
-                                          icon: const Icon(Icons.close, color: Colors.white),
-                                          onPressed: () => Navigator.of(context).pop(),
+                                          icon: const Icon(
+                                            Icons.close,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
                                         ),
                                       ),
                                     ],
@@ -731,7 +885,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                   width: 74,
                                   height: 74,
                                   color: const Color(0xFFE2E8F0),
-                                  child: const Icon(Icons.image_not_supported_outlined),
+                                  child: const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
                                 ),
                               ),
                             ),
@@ -769,10 +925,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       height: 1.45,
                     ),
                   ),
-                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                  if (_actualWeightKg != null ||
+                      _estimatedWeightKg != null) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F9FF),
                         borderRadius: BorderRadius.circular(8),
@@ -780,11 +940,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const Icon(
+                            Icons.scale_rounded,
+                            size: 16,
+                            color: Color(0xFF0284C7),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _weightConfirmedAt != null && _actualWeightKg != null
+                              _weightConfirmedAt != null &&
+                                      _actualWeightKg != null
                                   ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
                                   : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
                               style: GoogleFonts.plusJakartaSans(
@@ -828,15 +993,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       InteractiveViewer(
                                         child: Center(
-                                          child: Image.network(url, fit: BoxFit.contain),
+                                          child: Image.network(
+                                            url,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
                                         top: 8,
                                         right: 8,
                                         child: IconButton(
-                                          icon: const Icon(Icons.close, color: Colors.white),
-                                          onPressed: () => Navigator.of(context).pop(),
+                                          icon: const Icon(
+                                            Icons.close,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
                                         ),
                                       ),
                                     ],
@@ -855,7 +1027,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                   width: 74,
                                   height: 74,
                                   color: const Color(0xFFE2E8F0),
-                                  child: const Icon(Icons.image_not_supported_outlined),
+                                  child: const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
                                 ),
                               ),
                             ),
@@ -916,10 +1090,14 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                     ],
                   ),
-                  if (_actualWeightKg != null || _estimatedWeightKg != null) ...[
+                  if (_actualWeightKg != null ||
+                      _estimatedWeightKg != null) ...[
                     const SizedBox(height: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF0F9FF),
                         borderRadius: BorderRadius.circular(8),
@@ -927,11 +1105,16 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.scale_rounded, size: 16, color: Color(0xFF0284C7)),
+                          const Icon(
+                            Icons.scale_rounded,
+                            size: 16,
+                            color: Color(0xFF0284C7),
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _weightConfirmedAt != null && _actualWeightKg != null
+                              _weightConfirmedAt != null &&
+                                      _actualWeightKg != null
                                   ? 'Confirmed Weight: ${_actualWeightKg!.toStringAsFixed(1)} kg'
                                   : 'Estimated Weight: ${(_estimatedWeightKg ?? 0).toStringAsFixed(1)} kg (finalized by rider)',
                               style: GoogleFonts.plusJakartaSans(
@@ -975,15 +1158,22 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       InteractiveViewer(
                                         child: Center(
-                                          child: Image.network(url, fit: BoxFit.contain),
+                                          child: Image.network(
+                                            url,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       Positioned(
                                         top: 8,
                                         right: 8,
                                         child: IconButton(
-                                          icon: const Icon(Icons.close, color: Colors.white),
-                                          onPressed: () => Navigator.of(context).pop(),
+                                          icon: const Icon(
+                                            Icons.close,
+                                            color: Colors.white,
+                                          ),
+                                          onPressed: () =>
+                                              Navigator.of(context).pop(),
                                         ),
                                       ),
                                     ],
@@ -1002,7 +1192,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                   width: 74,
                                   height: 74,
                                   color: const Color(0xFFE2E8F0),
-                                  child: const Icon(Icons.image_not_supported_outlined),
+                                  child: const Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1025,7 +1217,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                   icon: const Icon(Icons.navigation_outlined, size: 20),
                   label: Text(
@@ -1065,22 +1259,33 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () async {
-                    final targetId = widget.rawOrderId ??
-                        widget.orderId.replaceAll('#', '').replaceAll('YD-', '');
+                    final targetId =
+                        widget.rawOrderId ??
+                        widget.orderId
+                            .replaceAll('#', '')
+                            .replaceAll('YD-', '');
                     Map<String, dynamic>? invoiceData;
                     try {
-                      invoiceData = await CustomerApiService.instance.getOrderInvoice(targetId);
+                      invoiceData = await CustomerApiService.instance
+                          .getOrderInvoice(targetId);
                     } catch (_) {}
 
-                    final invNum = invoiceData?['invoiceNumber']?.toString() ?? 'INV-$cleanOrderId';
+                    final invNum =
+                        invoiceData?['invoiceNumber']?.toString() ??
+                        'INV-$cleanOrderId';
                     if (context.mounted) {
                       showDialog(
                         context: context,
                         builder: (ctx) => AlertDialog(
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                           title: Row(
                             children: [
-                              const Icon(Icons.receipt_long_rounded, color: AppColors.primary),
+                              const Icon(
+                                Icons.receipt_long_rounded,
+                                color: AppColors.primary,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -1176,6 +1381,367 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _openAddMoreItemsSheet() async {
+    if (widget.rawOrderId == null || widget.rawOrderId!.isEmpty) return;
+    if (CartManager.instance.catalog.isEmpty) {
+      await CartManager.instance.loadCatalogFromServer();
+    }
+    if (!mounted) return;
+    final catalog = CartManager.instance.catalog;
+    final Map<String, int> addedQty = {};
+    String search = '';
+    String selectedService = 'ALL';
+    bool submitting = false;
+
+    final services = <String>{
+      'ALL',
+      ...catalog.map((c) => c.serviceCode),
+    }.toList();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final filtered = catalog.where((item) {
+              if (selectedService != 'ALL' &&
+                  item.serviceCode != selectedService) {
+                return false;
+              }
+              if (search.trim().isNotEmpty) {
+                final q = search.trim().toLowerCase();
+                return item.name.toLowerCase().contains(q) ||
+                    item.category.title.toLowerCase().contains(q);
+              }
+              return true;
+            }).toList();
+
+            final totalAdded = addedQty.values.fold<int>(0, (s, q) => s + q);
+
+            return SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 16, 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Add More Clothes',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Existing items stay locked • Add extra items only',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 11.5,
+                                color: const Color(0xFF64748B),
+                              ),
+                            ),
+                          ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(sheetCtx),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: TextField(
+                      onChanged: (v) => setSheetState(() => search = v),
+                      decoration: InputDecoration(
+                        hintText: 'Search garments (e.g. Shirt, Jeans)...',
+                        prefixIcon: const Icon(Icons.search, size: 19),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(
+                            color: Color(0xFFE2E8F0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 34,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: services.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) {
+                        final code = services[idx];
+                        final label = code == 'ALL'
+                            ? 'All'
+                            : (CartManager.instance.serviceByCode(code)?.name ??
+                                  code);
+                        final selected = selectedService == code;
+                        return ChoiceChip(
+                          label: Text(label),
+                          selected: selected,
+                          onSelected: (_) =>
+                              setSheetState(() => selectedService = code),
+                          selectedColor: AppColors.primary,
+                          labelStyle: GoogleFonts.plusJakartaSans(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: selected
+                                ? Colors.white
+                                : AppColors.textPrimary,
+                          ),
+                          backgroundColor: const Color(0xFFF1F5F9),
+                          side: BorderSide.none,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                      itemBuilder: (_, idx) {
+                        final item = filtered[idx];
+                        final qty = addedQty[item.id] ?? 0;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.name,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.isWeightBased
+                                          ? '${item.category.title} • ${item.approxWeightLabel}'
+                                          : '${item.category.title} • ₹${item.price}/${item.unit}',
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11.5,
+                                        color: const Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: qty > 0
+                                        ? AppColors.primary
+                                        : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    InkWell(
+                                      onTap: qty > 0
+                                          ? () => setSheetState(() {
+                                              if (qty <= 1) {
+                                                addedQty.remove(item.id);
+                                              } else {
+                                                addedQty[item.id] = qty - 1;
+                                              }
+                                            })
+                                          : null,
+                                      child: SizedBox(
+                                        width: 30,
+                                        height: 32,
+                                        child: Icon(
+                                          Icons.remove,
+                                          size: 15,
+                                          color: qty > 0
+                                              ? AppColors.primary
+                                              : const Color(0xFFCBD5E1),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      child: Text(
+                                        '$qty',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () => setSheetState(() {
+                                        addedQty[item.id] = qty + 1;
+                                      }),
+                                      child: const SizedBox(
+                                        width: 30,
+                                        height: 32,
+                                        child: Icon(
+                                          Icons.add,
+                                          size: 15,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: totalAdded == 0 || submitting
+                              ? null
+                              : () async {
+                                  setSheetState(() => submitting = true);
+                                  try {
+                                    final payload = addedQty.entries
+                                        .where((e) => e.value > 0)
+                                        .map(
+                                          (e) => {
+                                            'code': e.key,
+                                            'quantity': e.value,
+                                          },
+                                        )
+                                        .toList();
+                                    await CustomerApiService.instance
+                                        .addOrderItems(
+                                          orderId: widget.rawOrderId!,
+                                          items: payload,
+                                        );
+                                    if (!mounted) return;
+                                    Navigator.pop(sheetCtx);
+                                    await _fetchLiveOrder();
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Added $totalAdded extra item(s) to your order!',
+                                        ),
+                                        backgroundColor: const Color(
+                                          0xFF10B981,
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  } catch (e) {
+                                    setSheetState(() => submitting = false);
+                                    if (!mounted) return;
+                                    final msg = e
+                                        .toString()
+                                        .replaceAll('Exception: ', '')
+                                        .trim();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          msg.isNotEmpty
+                                              ? msg
+                                              : 'Could not add items.',
+                                        ),
+                                        backgroundColor: Colors.redAccent,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: submitting
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  totalAdded > 0
+                                      ? 'Add $totalAdded Item${totalAdded == 1 ? '' : 's'} to Order'
+                                      : 'Select Items to Add',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
