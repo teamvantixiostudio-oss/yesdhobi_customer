@@ -237,8 +237,9 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
       setState(() {
         if (order['status'] != null) _status = rawStatus;
         _canAddItems = canAdd;
-        if (order['rider']?['name'] != null)
+        if (order['rider']?['name'] != null) {
           _riderName = order['rider']['name'].toString();
+        }
         _deliveryFee = deliv;
         _items = freshItems;
         _subtotal = sub;
@@ -1672,8 +1673,10 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                           orderId: widget.rawOrderId!,
                                           items: payload,
                                         );
+                                    if (sheetCtx.mounted) {
+                                      Navigator.pop(sheetCtx);
+                                    }
                                     if (!mounted) return;
-                                    Navigator.pop(sheetCtx);
                                     await _fetchLiveOrder();
                                     if (!mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
