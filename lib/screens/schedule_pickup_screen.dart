@@ -1036,10 +1036,9 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                       ),
                     ],
                   ),
-                  // Free delivery progress banner (Orders ₹299+ get FREE delivery, else ₹120)
+                  // Free delivery progress banner (matches live deliveryFee & tiers)
                   if (_cartManager.subtotal > 0 &&
-                      _cartManager.subtotal <
-                          CartManager.freeDeliveryThreshold) ...[
+                      _cartManager.deliveryFee > 0) ...[
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1060,13 +1059,44 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              'Add ₹${CartManager.freeDeliveryThreshold - _cartManager.subtotal} more for FREE Delivery!',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFFC2410C),
-                              ),
+                            child: Builder(
+                              builder: (context) {
+                                final currentFee = _cartManager.deliveryFee;
+                                final subtotal = _cartManager.subtotal;
+                                final betterTiers = CartManager.deliveryFeeTiers
+                                    .where((t) =>
+                                        t.minOrder.ceil() > subtotal &&
+                                        t.fee.round() < currentFee)
+                                    .toList()
+                                  ..sort((a, b) => a.minOrder.compareTo(b.minOrder));
+                                final String bannerText;
+                                if (betterTiers.isNotEmpty) {
+                                  final nextTier = betterTiers.first;
+                                  final remaining =
+                                      (nextTier.minOrder.ceil() - subtotal).clamp(1, 999999);
+                                  final nextFee = nextTier.fee.round();
+                                  if (nextFee <= 0) {
+                                    bannerText = 'Add ₹$remaining more for FREE Delivery!';
+                                  } else {
+                                    final savings = currentFee - nextFee;
+                                    bannerText =
+                                        'Add ₹$remaining more to get ₹$savings OFF on delivery!';
+                                  }
+                                } else {
+                                  final remaining =
+                                      (CartManager.fullFreeDeliveryThreshold - subtotal)
+                                          .clamp(1, CartManager.fullFreeDeliveryThreshold);
+                                  bannerText = 'Add ₹$remaining more for FREE Delivery!';
+                                }
+                                return Text(
+                                  bannerText,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFFC2410C),
+                                  ),
+                                );
+                              },
                             ),
                           ),
                           InkWell(
@@ -1097,8 +1127,8 @@ class _SchedulePickupScreenState extends State<SchedulePickupScreen> {
                         ],
                       ),
                     ),
-                  ] else if (_cartManager.subtotal >=
-                      CartManager.freeDeliveryThreshold) ...[
+                  ] else if (_cartManager.subtotal > 0 &&
+                      _cartManager.deliveryFee == 0) ...[
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.symmetric(

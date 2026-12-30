@@ -583,11 +583,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       _userName.trim().isEmpty
-                          ? 'Good to see you!'
-                          : 'Good to see you, ${_userName.trim().split(' ').first}!',
+                          ? 'Hey!'
+                          : 'Hey, ${_userName.trim().split(' ').first}!',
                       maxLines: 1,
                       style: GoogleFonts.plusJakartaSans(
-                        fontSize: 21,
+                        fontSize: 24,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
                         letterSpacing: -0.4,
